@@ -33,7 +33,12 @@ export const ROTULO_PERFIL: Record<PerfilUsuario, { nome: string; descricao: str
   },
 };
 
-export const PERMISSOES_ACAO = [
+/**
+ * Permissões de AÇÃO DA EMPRESA (o que um usuário do contratante pode fazer na própria empresa).
+ * As permissões da área técnica da plataforma NÃO ficam aqui: ver `PERMISSOES_PLATAFORMA`.
+ * O administrador recebe toda esta lista — por isso `plataforma.*` jamais pode entrar nela.
+ */
+export const PERMISSOES_EMPRESA = [
   "usuarios.ver",
   "usuarios.gerenciar",
   "auditoria.ver",
@@ -59,7 +64,40 @@ export const PERMISSOES_ACAO = [
   "financeiro.gerenciar",
 ] as const;
 
-export type PermissaoAcao = (typeof PERMISSOES_ACAO)[number];
+/** Compatibilidade: nome histórico da lista de permissões da empresa. */
+export const PERMISSOES_ACAO = PERMISSOES_EMPRESA;
+
+/** Permissão de ação da EMPRESA (cadastro, caixa, fiscal...). Não inclui a área técnica da plataforma. */
+export type PermissaoAcao = (typeof PERMISSOES_EMPRESA)[number];
+
+/**
+ * Perfis INTERNOS da equipe da plataforma. Não aparecem nos seletores do contratante,
+ * não podem ser atribuídos por tela (`perfilValido()` os recusa) e só existem por
+ * atribuição direta no banco (ver VERCEL_SUPABASE.md).
+ */
+export const PERFIS_INTERNOS = ["desenvolvedor"] as const;
+export type PerfilInterno = (typeof PERFIS_INTERNOS)[number];
+
+export const ROTULO_PERFIL_INTERNO: Record<PerfilInterno, string> = { desenvolvedor: "Desenvolvedor" };
+
+/**
+ * Permissões da ÁREA TÉCNICA da plataforma (`/plataforma`): financeiro de todas as empresas,
+ * atrasos, modo demonstração e bloqueio por falta de pagamento. Lista SEPARADA de
+ * `PERMISSOES_EMPRESA`: o administrador de uma empresa não herda nenhuma delas.
+ */
+export const PERMISSOES_PLATAFORMA = ["plataforma.ver", "plataforma.bloquear"] as const;
+export type PermissaoPlataforma = (typeof PERMISSOES_PLATAFORMA)[number];
+
+/** Qualquer permissão checável por `temPermissao()`. */
+export type PermissaoQualquer = PermissaoAcao | PermissaoPlataforma;
+
+export function ehPerfilInterno(papel: string | null | undefined): papel is PerfilInterno {
+  return (PERFIS_INTERNOS as readonly string[]).includes(String(papel ?? "").trim().toLowerCase());
+}
+
+export function ehPermissaoPlataforma(acao: string): acao is PermissaoPlataforma {
+  return (PERMISSOES_PLATAFORMA as readonly string[]).includes(acao);
+}
 
 export const CATALOGO_PERMISSOES: {
   acao: PermissaoAcao;
@@ -92,7 +130,7 @@ export const CATALOGO_PERMISSOES: {
 ];
 
 const MATRIZ: Record<PerfilUsuario, readonly PermissaoAcao[]> = {
-  administrador: PERMISSOES_ACAO,
+  administrador: PERMISSOES_EMPRESA,
   gerente: [
     "usuarios.ver",
     "auditoria.ver",
@@ -143,26 +181,42 @@ const MATRIZ: Record<PerfilUsuario, readonly PermissaoAcao[]> = {
  */
 export function normalizarPerfil(papel: string | null | undefined): PerfilUsuario {
   const p = String(papel ?? "").trim().toLowerCase();
-  if (p === "owner" || p === "admin" || p === "administrador") return "administrador";
+  // Perfil interno: na PRÓPRIA empresa o desenvolvedor opera como administrador (quem recebe o perfil
+  // costuma ser o dono da empresa-sede). As permissões `plataforma.*` vêm de MATRIZ_INTERNA, nunca daqui.
+  if (p === "owner" || p === "admin" || p === "administrador" || p === "desenvolvedor") return "administrador";
   if (p === "gerente" || p === "manager") return "gerente";
   if (p === "vendedor") return "vendedor";
   return "operador";
 }
 
+/**
+ * Perfis que uma TELA pode atribuir. Perfis internos (`desenvolvedor`) são recusados de propósito:
+ * só se aplicam direto no banco.
+ */
 export function perfilValido(papel: string | null | undefined): papel is PerfilUsuario {
   return PERFIS_USUARIO.includes(String(papel ?? "").trim().toLowerCase() as PerfilUsuario);
 }
+
+const MATRIZ_INTERNA: Record<PerfilInterno, readonly PermissaoPlataforma[]> = {
+  desenvolvedor: PERMISSOES_PLATAFORMA,
+};
 
 export function permissoesDoPerfil(papel: string | null | undefined): PermissaoAcao[] {
   const perfil = normalizarPerfil(papel);
   return [...MATRIZ[perfil]];
 }
 
-export function temPermissao(papel: string | null | undefined, acao: PermissaoAcao): boolean {
+export function temPermissao(papel: string | null | undefined, acao: PermissaoQualquer): boolean {
+  if (ehPermissaoPlataforma(acao)) {
+    const interno = String(papel ?? "").trim().toLowerCase();
+    return ehPerfilInterno(interno) && MATRIZ_INTERNA[interno].includes(acao);
+  }
   const perfil = normalizarPerfil(papel);
-  return MATRIZ[perfil].includes(acao);
+  return (MATRIZ[perfil] as readonly PermissaoAcao[]).includes(acao);
 }
 
 export function rotuloPerfil(papel: string | null | undefined): string {
+  const interno = String(papel ?? "").trim().toLowerCase();
+  if (ehPerfilInterno(interno)) return ROTULO_PERFIL_INTERNO[interno];
   return ROTULO_PERFIL[normalizarPerfil(papel)].nome;
 }

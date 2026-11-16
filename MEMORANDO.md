@@ -3,9 +3,9 @@
 **Objetivo:** em qualquer momento (você, TI, contador ou um chat novo de IA), saber **onde está** cada instrução e **o que fazer** sem recomeçar do zero.
 
 **Repositório:** https://github.com/enoquepj/nkway · branch `main`  
-**Base desta retomada:** `main` `a16fe24` (`PDV_ofline`; NCM, CEST, perfil no cadastro, seletores/CFOP, DIVERGE, menu, estoque, PDV offline e carga das tabelas já versionados). Produção comprovada no mesmo commit em 2026-11-12.
+**Base desta retomada:** `main` = `53f53e3` (`sair_Erro`, 13/11/2026), conferido em 16/11/2026 por clone, `git ls-remote` (única branch `main`) e página de commits do GitHub; produção identifica o mesmo SHA em `/api/versao` e o health responde `{"ok":true}`. Contém `a16fe24`, Etapa 1 de impressão `6988616`, hotfix DAV `8a3437c`, login sem SQL e logout por `/api/sair`.
 
-Nesta retomada, o health de produção respondeu HTTP 200 com `X-NKWAY-Commit: a16fe24…`/`production`; `/api/versao` respondeu HTTP 200 identificado no mesmo commit. O baseline do main foi validado em prévia e banco **locais**: tipos, build, smoke 55/55, diagnóstico 228/228, motor 17, relatórios 50, fechamento cego 58 e 210 chamadas de ações sem erro 500. Sem código novo nesta consolidação; sem mudança de schema, ações, dependências ou infraestrutura. Sem teste autenticado fiscal em produção; o aceite contábil/SEFAZ (etapa 4 geral) continua pendente. Detalhes no item 41 de `CONTEXTO_ARENA.md`.
+Nesta retomada, `GET /api/health` respondeu HTTP 200 `{"ok":true}` e `GET /api/versao` identificou `53f53e3`/`production`. O baseline foi validado em prévia e banco **locais**: typegen, tsc, build, `build_and_start`, smoke 58/59 (a única falha é o `pdv-62` do A4 da venda sem nota, que já falha no `main` e também derruba a linha do motor de caixa por embutir o diagnóstico), diagnóstico 236/237, teste da plataforma 28 cenários (com HTTP real) e ações 176/0. Código local novo, ainda não publicado: área técnica `/plataforma` com bloqueio por falta de pagamento (item 45 de `CONTEXTO_ARENA.md`). O A4 da venda sem nota segue incompleto no `main` e fora desta entrega. Sem mudança de schema, dependências ou infraestrutura. Sem teste autenticado fiscal em produção.
 
 ---
 
@@ -33,7 +33,8 @@ Nesta retomada, o health de produção respondeu HTTP 200 com `X-NKWAY-Commit: a
 | Item | Estado |
 |---|---|
 | Site | `https://nkway.vercel.app` |
-| Health | `GET /api/health` = HTTP 200 `{"ok":true}` com `X-NKWAY-Commit`/`X-NKWAY-Ambiente`; produção `a16fe24`/`production` comprovada em 2026-11-12 |
+| Health | `GET /api/health` = HTTP 200 `{"ok":true}`; `/api/versao` identifica `53f53e3`/`production` (2026-11-16) |
+| Área técnica da plataforma | Item 45 de `CONTEXTO_ARENA.md` (local sobre `53f53e3`): `/plataforma` (financeiro, atrasos, demonstração, bloqueio por falta de pagamento), perfil interno `desenvolvedor`, `/bloqueio`. Sem migração: bloqueio em `nk_empresa.fiscal.bloqueio`. Primeiro desenvolvedor e `NKWAY_DEV_EMAILS`: `VERCEL_SUPABASE.md` §8. |
 | Identificação de deploy | Código no `main` e comprovado em produção: `GET /api/versao` (200, identificado), cabeçalhos do health e conferência em `/prontidao`. Sem metadados locais, informa não identificado; não altera variáveis. |
 | Parametrização fiscal de produtos | Código no `main` desde `cf0200d`; commit de produção comprovado (`a16fe24`); homologação fiscal segue pendente de aceite contábil/SEFAZ. |
 | Consulta oficial NCM — etapa 1 | Código no `main` (`8186ae1`): Produtos → Consultar NCM; API `/api/fiscal/ncm`; cache `nk_catalogo_ncm` por empresa, atualização administrativa explícita, integridade preservada em falhas. Sem certificação automática do enquadramento. |

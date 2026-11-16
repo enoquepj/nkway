@@ -1,10 +1,25 @@
-import { rotuloPerfil, temPermissao, type PermissaoAcao } from "@/lib/permissoes";
+import { rotuloPerfil, temPermissao, type PermissaoAcao, type PermissaoPlataforma } from "@/lib/permissoes";
+import { MENSAGEM_EMPRESA_BLOQUEADA } from "@/lib/plataforma";
 import { contexto } from "@/lib/session";
 
 /** todo action de escrita resolve o tenant pela sessão — nunca pelo cliente */
 export async function tenant() {
   const c = await contexto();
   if (!c) throw new Error("Sessão expirada ou usuário inativo. Entre novamente.");
+  // Empresa bloqueada por falta de pagamento: nenhuma escrita passa (uma aba antiga do PDV não segue vendendo).
+  if (c.bloqueada) throw new Error(MENSAGEM_EMPRESA_BLOQUEADA);
+  return c;
+}
+
+/**
+ * Área técnica da plataforma: exige perfil interno `desenvolvedor` (+ lista `NKWAY_DEV_EMAILS`, se definida).
+ * Usa `contexto()` direto — a equipe da plataforma não é afetada por bloqueio de empresa.
+ * A mensagem de negação é genérica de propósito (não revela que a área existe).
+ */
+export async function exigirPlataforma(acao: PermissaoPlataforma) {
+  const c = await contexto();
+  if (!c) throw new Error("Sessão expirada ou usuário inativo. Entre novamente.");
+  if (!c.plataforma || !temPermissao(c.usuario.papel, acao)) throw new Error("Acesso negado.");
   return c;
 }
 

@@ -1,10 +1,10 @@
 # NKWAY — estado oficial Vercel + Supabase
 
-**Base desta retomada:** `main` `a16fe24` (`PDV_ofline`, 2026-11-09)  
+**Base desta retomada:** `main` `53f53e3` (`sair_Erro`, 2026-11-13; conferido em 2026-11-16)  
 **Produção:** https://nkway.vercel.app  
-**Produção reconferida em 2026-11-12:** `GET /api/health` → HTTP 200 `{"ok":true}` com `X-NKWAY-Commit: a16fe24db9261bda69b0e57103e6884cdc46845a` e `X-NKWAY-Ambiente: production`; `GET /api/versao` → HTTP 200 `{"identificado":true,"commit":"a16fe24…","ambiente":"production","origem":"vercel"}`
+**Produção reconferida em 2026-11-16 (leitura):** `GET /api/health` → HTTP 200 `{"ok":true}`; `GET /api/versao` → HTTP 200 `{"identificado":true,"commit":"53f53e373e1b26dce75f8a32dc5bf973980182e3","commitCurto":"53f53e3","ambiente":"production","origem":"vercel"}`
 
-O `main` consultado é `a16fe24` e já contém NCM (etapa 1), CEST (etapa 2), perfil no cadastro (etapa 3), seletores/CFOP, DIVERGE, menu, estoque, PDV offline e carga das tabelas. O baseline passou em prévia e banco **locais** (tipos, build, smoke 55/55, diagnóstico 228/228, motor 17, relatórios 50, fechamento cego 58, NCM + CEST + offline 11 + estoque 11 + tabelas, e 210 chamadas de ações sem erro 500). A identificação de deploy está publicada e comprovada em produção. Não houve teste autenticado fiscal em produção nesta sessão; o aceite contábil/SEFAZ continua pendente. Nenhuma alteração de Vercel, Supabase, conexão ou segredos.
+O `main` `53f53e3` contém tudo da base anterior (`a16fe24`) mais a Etapa 1 de impressão (`6988616`), o hotfix DAV (`8a3437c`), a tela limpa do PDV, o login sem SQL e o logout por `/api/sair`. O baseline passou em prévia e banco **locais**: typegen, tsc, build, `build_and_start`, smoke 58/59 (a única falha é o `pdv-62` do A4 da venda sem nota, que já falha no `main` e também derruba a linha do motor de caixa por embutir o diagnóstico), diagnóstico 236/237, teste da plataforma 28 cenários (com HTTP real) e ações 176/0. Não houve teste autenticado em produção; o aceite contábil/SEFAZ continua pendente. Nenhuma alteração de Vercel, Supabase, conexão ou segredos.
 
 ## 1. Estado pronto — não refazer
 
@@ -66,6 +66,7 @@ Variáveis:
 - `DATABASE_URL`: Secret Production; URI do pooler Supabase na porta 6543 com usuário da aplicação.
 - `AUTH_SECRET`: deve ser Secret forte antes de operação comercial.
 - `NKWAY_SEED`: ausente/on habilita demo; `off` desliga.
+- `NKWAY_DEV_EMAILS` (opcional, Secret): e-mails que podem entrar na área técnica `/plataforma`, separados por vírgula. Ausente = vale só o perfil `desenvolvedor`; definida = só esses e-mails; definida sem nenhum e-mail válido = ninguém. Nunca mostrar o valor.
 - Variáveis `VITE_*`: legado, ignoradas pelo Next.
 
 Nunca mostrar o campo Valor. Se uma senha aparecer em print/chat, rotacioná-la e atualizar o Vercel.
@@ -76,7 +77,7 @@ Antes de investigar qualquer problema de infraestrutura:
 
 1. Abrir `https://nkway.vercel.app/api/health`.
 2. Esperado: HTTP 200 e `{"ok":true}` com `X-NKWAY-Commit` e `X-NKWAY-Ambiente`.
-3. Abrir `/api/versao` e comparar o SHA completo com o commit publicado (em 2026-11-12: `a16fe24db9261bda69b0e57103e6884cdc46845a`, `production`). O JSON do health permanece igual. API ausente ou commit não identificado não são falhas da conexão.
+3. Abrir `/api/versao` e comparar o SHA completo com o commit publicado (em 2026-11-16: `53f53e373e1b26dce75f8a32dc5bf973980182e3`, `production`). O JSON do health permanece igual. API ausente ou commit não identificado não são falhas da conexão.
 4. Abrir `/login` e confirmar acesso; em `/prontidao`, usar **Conferir publicação** com o SHA completo. A conferência checa primeiro o health e não homologa regras fiscais nem substitui o teste das rotas autenticadas.
 5. Só se health falhar: olhar Vercel Runtime Logs, sem refazer projeto/banco.
 
@@ -84,6 +85,7 @@ Login demo (enquanto seed estiver ativo): `demo@nkway.com.br` / `nkway123`.
 
 ## 6. Próximos trabalhos
 
+- **Área técnica da plataforma (2026-11-16, local sobre `53f53e3`, ainda não publicada):** `/plataforma` com financeiro, atrasos, modo demonstração e bloqueio por falta de pagamento, perfil interno `desenvolvedor` e tela `/bloqueio`. **Sem migração e sem DDL:** o bloqueio vive em `nk_empresa.fiscal.bloqueio` (JSONB existente). Nenhum dado de cliente é apagado. Primeiro desenvolvedor: seção 8 abaixo. Não inclui o A4 da venda sem nota (incompleto no `main`; `pdv-62` falha lá). Detalhes no item 45 de `CONTEXTO_ARENA.md`.
 - **Lock do Next (2026-11-09):** o `main` `6e64928` pede `next ^16.4.5` no manifesto, mas o `package-lock.json` publicado ainda resolve 16.2.6 (`npm ci` falha por dessincronia). Este pacote sincroniza o lock e alinha `eslint-config-next`/`postcss`. Sem mudança de variáveis, Vercel ou Supabase.
 
 - **Consolidação a16fe24 (2026-11-12):** o `main` atual já contém as etapas 1 (NCM, `8186ae1`), 2 (CEST) e 3 (perfil no cadastro, ambas em `bf2931d`), seletores/CFOP, DIVERGE, menu, estoque, PDV offline e carga das tabelas. Produção comprovada no mesmo commit via `/api/health` + `/api/versao`. Baseline local verde (smoke 55/55, diagnóstico 228/228, ações 210/0). Próxima tarefa é a etapa 4 geral (aceite contábil + homologação SEFAZ/provedor + chaves live); não reabrir etapas sem falha comprovada.
@@ -118,3 +120,25 @@ Login demo (enquanto seed estiver ativo): `demo@nkway.com.br` / `nkway123`.
 - Validação completa após a troca: `next typegen`, `tsc --noEmit`, `npm run build`, `build_and_start`, `smoke.sh --sem-build` 51/51 (diagnóstico 226/226) e `acoes.sh` 206 chamadas sem erro 500 — tudo verde.
 - Pendências de dependência (não urgentes, avaliar separadamente, sem `audit fix --force`): `eslint-config-next@16.2.6` (moderado, correção só em outra major segundo o audit) e transitivos de dev (postcss, sharp, js-yaml, nanoid, brace-expansion, browserslist, source-map-js, zod).
 - Nenhuma alteração de Vercel, Supabase, conexão, banco, RLS ou segredos. Publicação no Vercel ocorre ao publicar o commit (ver `/api/versao` após o deploy).
+
+
+## 8. Primeiro usuário desenvolvedor (operacional, depois do deploy)
+
+Nenhuma tela atribui o perfil `desenvolvedor` (é interno). Faça uma vez, no SQL Editor do Supabase **existente** (nada de schema, só uma linha de `nk_usuario`):
+
+```sql
+-- 1) conferir que a linha certa será alterada (deve voltar exatamente 1 linha)
+select id, email, papel from nk_usuario where lower(email) = lower('SEU_EMAIL');
+-- 2) aplicar o perfil interno
+update nk_usuario set papel = 'desenvolvedor' where lower(email) = lower('SEU_EMAIL');
+-- desfazer, se precisar
+update nk_usuario set papel = 'administrador' where lower(email) = lower('SEU_EMAIL');
+```
+
+- **Ordem importa: aplique o SQL só DEPOIS de publicar e de o deploy estar no ar** (confira o SHA novo em `/api/versao`). O código antigo não conhece o perfil e trata qualquer papel desconhecido como `operador`: quem recebesse `desenvolvedor` antes do deploy perderia, por algumas horas, as permissões de administrador.
+- Vale na próxima página aberta (o perfil é lido a cada requisição). Entre com esse usuário e abra `/plataforma` (o menu mostra o grupo **Plataforma**).
+- Quem não tem o perfil recebe 404 em `/plataforma`; administrador de empresa não herda nada disso.
+- Recomendado: criar `NKWAY_DEV_EMAILS` na Vercel (Secret, e-mails separados por vírgula) e fazer **Redeploy**. Com ela, só esses e-mails entram, mesmo com o perfil aplicado. Nunca exibir o valor.
+- A empresa-sede do desenvolvedor não pode ser bloqueada, e o desenvolvedor nunca fica trancado para fora.
+- Bloquear **não apaga nada**. Pagar a fatura **não desbloqueia sozinho**: desbloqueie em `/plataforma` com um motivo.
+- Não rode `supabase/schema.sql`, `drizzle-kit push --force` nem nada com `DATABASE_URL` para isso.

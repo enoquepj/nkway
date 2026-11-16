@@ -68,6 +68,10 @@ IMPRESSAO_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/dashboard/relator
 [[ "$IMPRESSAO_ANON" == "307" ]]; marca $? "GET impressão PDV sem sessão = $IMPRESSAO_ANON"
 TRIBUTACAO_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/config/fiscal/produtos")
 [[ "$TRIBUTACAO_ANON" == "307" ]]; marca $? "GET parametrização fiscal sem sessão = $TRIBUTACAO_ANON"
+PLATAFORMA_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/plataforma")
+[[ "$PLATAFORMA_ANON" == "307" ]]; marca $? "GET /plataforma sem sessão = $PLATAFORMA_ANON"
+BLOQUEIO_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/bloqueio")
+[[ "$BLOQUEIO_ANON" == "307" ]]; marca $? "GET /bloqueio sem sessão = $BLOQUEIO_ANON"
 
 echo "→ rotas autenticadas"
 COOKIE=$(node -e '
@@ -236,6 +240,12 @@ else
   PDVIMP=$?
   marca $PDVIMP "PDV configurável por empresa: confirmação, vias, itens e layout (16 cenários)"
   if [[ $PDVIMP -ne 0 ]]; then tail -40 /tmp/nk-pdv-impressao.log; fi
+
+  echo "→ área técnica da plataforma (perfil interno, financeiro, atrasos, demonstração e bloqueio por falta de pagamento)"
+  PORTA="$PORTA" node scripts/testar-plataforma.mjs --http > /tmp/nk-plataforma.log 2>&1
+  PLAT=$?
+  marca $PLAT "plataforma: perfil interno, MRR/atrasos/demonstração, bloqueio auditado e /bloqueio (28 cenários)"
+  if [[ $PLAT -ne 0 ]]; then tail -40 /tmp/nk-plataforma.log; fi
 fi
 
 echo

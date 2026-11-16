@@ -10,6 +10,7 @@ import {
   atributosExpiracaoCookieSessao,
   requisicaoEhHttps,
 } from "@/lib/sessaoCookie";
+import { ENV_DEV_EMAILS, lerBloqueio, temAcessoPlataforma } from "@/lib/plataforma";
 
 const COOKIE = NOME_COOKIE_SESSAO;
 const MAX_AGE = IDADE_COOKIE_SESSAO_SEGUNDOS;
@@ -79,7 +80,12 @@ export async function contexto() {
     .where(and(eq(usuarios.id, sessao.usuarioId), eq(usuarios.empresaId, sessao.empresaId)))
     .limit(1);
   if (!usuario || usuario.ativo === false) return null;
-  return { empresa, usuario, empresaId: empresa.id };
+  // Área técnica: perfil interno + (se NKWAY_DEV_EMAILS existir) e-mail na lista. Decidido só no servidor.
+  const plataforma = temAcessoPlataforma(usuario, process.env[ENV_DEV_EMAILS]);
+  const bloqueio = lerBloqueio(empresa.fiscal);
+  // `bloqueada`: empresa suspensa por falta de pagamento. A equipe da plataforma nunca fica trancada para fora.
+  const bloqueada = bloqueio.ativo && !plataforma;
+  return { empresa, usuario, empresaId: empresa.id, plataforma, bloqueio, bloqueada };
 }
 
 export function novaSenhaAleatoria(bytes = 6) {

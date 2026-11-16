@@ -17,6 +17,8 @@ export type ItemPainel = {
   trialDias: number | null;
   uf: string;
   ambiente: string;
+  /** perfil interno com acesso à área técnica (decidido no servidor; aqui só mostra o menu) */
+  acessoPlataforma?: boolean;
 };
 
 type ItemMenu = { href: string; rotulo: string; icone: string; atalho?: string; permissao?: PermissaoAcao; descricao?: string };
@@ -85,6 +87,12 @@ const GRUPOS: GrupoMenu[] = [
   },
 ];
 
+/** Grupo exclusivo da equipe da plataforma: só entra no menu quando o servidor confirma o acesso. */
+const GRUPO_PLATAFORMA: GrupoMenu = {
+  id: "plataforma", titulo: "Plataforma", icone: "cadeado",
+  itens: [{ href: "/plataforma", rotulo: "Financeiro e bloqueios", icone: "grafico", descricao: "Atrasos, demonstração e bloqueio" }],
+};
+
 const CHAVE_MENU = "nkway.menu";
 function lerPreferenciaMenu(): Record<string, boolean> {
   if (typeof window === "undefined") return {};
@@ -130,7 +138,8 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
     if (href === "/config") return pathname === "/config" || (pathname.startsWith("/config/") && !pathname.startsWith("/config/fiscal/produtos"));
     return pathname === href || pathname.startsWith(href + "/");
   };
-  const grupoAtivo = GRUPOS.find((g) => g.itens.some((i) => ativo(i.href)))?.id ?? null;
+  const grupos = dados.acessoPlataforma ? [...GRUPOS, GRUPO_PLATAFORMA] : GRUPOS;
+  const grupoAtivo = grupos.find((g) => g.itens.some((i) => ativo(i.href)))?.id ?? null;
 
   return (
     <div className="flex min-h-screen">
@@ -166,7 +175,7 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
             <Icon name="painel" className={cn("size-4", ativo("/") ? "text-way-300" : "text-ink-400")} />
             Visão geral
           </Link>
-          {GRUPOS.map((g) => {
+          {grupos.map((g) => {
             const visiveis = g.itens.filter((i) => !i.permissao || temPermissao(dados.usuarioPapel, i.permissao));
             if (visiveis.length === 0) return null;
             const expandido = grupoAtivo === g.id || (abertos[g.id] ?? true);
