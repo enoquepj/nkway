@@ -70,7 +70,7 @@ import { carregarInsumosSessoes } from "@/server/caixaCore";
 import { padNsu, type DfePainelDados } from "@/lib/dfe";
 import { diasAteTrial, planoById, round2, situacaoEstoque, soDigitos, validarCnpj, type SituacaoEstoque } from "@/lib/dominio";
 import type { ProvedorEmissorFiscal, StatusSefazVenda } from "@/lib/emissorFiscal";
-import { normalizarPerfil, temPermissao, type PerfilUsuario } from "@/lib/permissoes";
+import { ehPerfilInterno, normalizarPerfil, temPermissao, type PerfilUsuario } from "@/lib/permissoes";
 import {
   resolverProtocoloOrigemVenda,
   resolverSituacaoFiscalVenda,
@@ -1160,7 +1160,11 @@ export type AuditoriaDto = {
   criadoEm: string;
 };
 
-export async function listarUsuarios(empresaId: string): Promise<UsuarioDto[]> {
+/**
+ * `visao.papel` = perfil de quem consulta. Usuários de perfil interno (desenvolvedor) só aparecem para
+ * outro perfil interno: o contratante não os vê nem nos seletores.
+ */
+export async function listarUsuarios(empresaId: string, visao?: { papel?: string | null }): Promise<UsuarioDto[]> {
   const linhas = await db
     .select({
       id: usuarios.id,
@@ -1175,7 +1179,10 @@ export async function listarUsuarios(empresaId: string): Promise<UsuarioDto[]> {
     .where(eq(usuarios.empresaId, empresaId))
     .orderBy(asc(usuarios.nome));
 
-  return linhas.map((u) => ({
+  const veInternos = ehPerfilInterno(visao?.papel);
+  return linhas
+    .filter((u) => veInternos || !ehPerfilInterno(u.papel))
+    .map((u) => ({
     id: u.id,
     nome: u.nome,
     email: u.email,

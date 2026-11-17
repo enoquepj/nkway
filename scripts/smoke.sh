@@ -246,6 +246,12 @@ else
   PLAT=$?
   marca $PLAT "plataforma: perfil interno, MRR/atrasos/demonstração, bloqueio auditado e /bloqueio (28 cenários)"
   if [[ $PLAT -ne 0 ]]; then tail -40 /tmp/nk-plataforma.log; fi
+
+  echo "→ gestão de assinantes (fila, ficha, cobrança, notas, cortesia, contrato assinado, perfis, estágios de bloqueio e lote)"
+  PORTA="$PORTA" node scripts/testar-plataforma-gestao.mjs --http > /tmp/nk-plataforma-gestao.log 2>&1
+  GESTAO=$?
+  marca $GESTAO "gestão de assinantes: etapas A, B e C com HTTP real (62 cenários)"
+  if [[ $GESTAO -ne 0 ]]; then tail -40 /tmp/nk-plataforma-gestao.log; fi
 fi
 
 echo

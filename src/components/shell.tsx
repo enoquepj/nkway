@@ -19,6 +19,8 @@ export type ItemPainel = {
   ambiente: string;
   /** perfil interno com acesso à área técnica (decidido no servidor; aqui só mostra o menu) */
   acessoPlataforma?: boolean;
+  /** conta em somente leitura por pendência financeira: mostra a faixa de aviso */
+  modoLeitura?: boolean;
 };
 
 type ItemMenu = { href: string; rotulo: string; icone: string; atalho?: string; permissao?: PermissaoAcao; descricao?: string };
@@ -307,7 +309,15 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
             </Button>
           </LinkPdv>
         </header>
-        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-5 sm:px-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-5 sm:px-6">
+          {dados.modoLeitura && (
+            <div role="status" className="sem-impressao mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
+              <strong>Conta em modo somente leitura</strong> por pendência financeira. Você pode consultar e exportar seus dados; vendas e alterações estão suspensas.{" "}
+              <Link href="/bloqueio" className="font-semibold underline">Ver faturas em aberto</Link>
+            </div>
+          )}
+          {children}
+        </main>
         <footer className="sem-impressao flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 px-6 py-3 text-[11px] text-ink-400">
           <span>
             NKWAY · Ambiente {dados.ambiente === "1" ? "1 (Produção SEFAZ)" : "2 (Homologação — sem valor jurídico)"} · Motor NF-e/NFC-e 4.00 com contingência e pré-validação ativo.

@@ -18,7 +18,7 @@ export default async function PdvPage() {
     // Blind balance: o PDV recebe SOMENTE o estado lógico da gaveta e o boolean
     // de bloqueio. Nenhum valor esperado ou saldo em dinheiro sai do servidor.
     obterEstadoGavetaSessao(c.empresaId, c.usuario.id),
-    listarUsuarios(c.empresaId),
+    listarUsuarios(c.empresaId, { papel: c.usuario.papel }),
     obterConfigPdv(c.empresaId),
   ]);
   const operadores = usuariosEmpresa.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome }));

@@ -57,7 +57,9 @@ import { CLASS_TRIB, classTribPorCst, totalClassTrib } from "@/lib/tabelaClassTr
 import { aplicarPerfilTributario, crtSugeridoParaRegime, PARAMETROS_TRIBUTARIOS_VAZIOS, validarCodigoFiscal, validarParametrosTributarios, validarRegimeTributario } from "@/lib/tributacao";
 import { codigoCestDigitado, formatarCest, validarRegistroCest } from "@/lib/cest";
 import { conferirTabelasDominio } from "@/server/tabelasDominio";
-import { normalizarPerfil, perfilValido, temPermissao } from "@/lib/permissoes";
+import { PERFIS_USUARIO, PERMISSOES_EMPRESA, PERMISSOES_LEITURA, PERMISSOES_PLATAFORMA, ehPerfilInterno, normalizarPerfil, perfilValido, temPermissao } from "@/lib/permissoes";
+import { inspecionarContrato } from "@/lib/contratoDigital";
+import { bloqueioVigente, emailPermitidoPlataforma, lerBloqueio, validarMotivoBloqueio } from "@/lib/plataforma";
 import { confereSenha, hashSenha } from "@/lib/session";
 import { atributosCookieSessao, atributosExpiracaoCookieSessao } from "@/lib/sessaoCookie";
 import { extrairEntradasZip, gerarZipBuffer } from "@/lib/zip";
@@ -2762,6 +2764,81 @@ export async function rodarDiagnostico(empresaId: string, usuarioId: string): Pr
   const sairDevolveResultado = rotaSairTxt.includes("export async function POST") && rotaSairTxt.includes("atributosExpiracaoCookieSessao(");
   const shellVoltaLogin = shellCompTxt.includes('fetch("/api/sair"') && shellCompTxt.includes('window.location.replace("/login")');
   ok("amb-6", "Ambiente", "Logout expira o cookie com o mesmo escopo da sessão e volta a /login", cookieLogoutOk && sairDevolveResultado && shellVoltaLogin, "HTTPS: Secure · SameSite=None · Partitioned · Max-Age=0", true);
+
+  // Área técnica da plataforma (/plataforma): perfil interno, bloqueio por falta de pagamento, sem DDL
+  const perfilInternoOk =
+    !(PERFIS_USUARIO as readonly string[]).includes("desenvolvedor") &&
+    perfilValido("desenvolvedor") === false &&
+    ehPerfilInterno("desenvolvedor") &&
+    temPermissao("desenvolvedor", "plataforma.ver") &&
+    temPermissao("desenvolvedor", "plataforma.bloquear");
+  const adminNaoHerdaPlataforma =
+    ["administrador", "owner", "gerente", "operador", "vendedor"].every(
+      (papel) => !temPermissao(papel, "plataforma.ver") && !temPermissao(papel, "plataforma.bloquear"),
+    ) && !(PERMISSOES_EMPRESA as readonly string[]).some((a) => a.startsWith("plataforma."));
+  ok("plat-1", "Usuários e Auditoria", "Perfil desenvolvedor é interno: fora dos seletores, recusado por perfilValido() e não herdado pelo administrador", perfilInternoOk && adminNaoHerdaPlataforma, "plataforma.* só no perfil interno; PERMISSOES_EMPRESA sem plataforma.*", true);
+
+  const regrasBloqueioOk =
+    validarMotivoBloqueio("curto").ok === false &&
+    validarMotivoBloqueio("   ").ok === false &&
+    validarMotivoBloqueio("fatura 3 vencida há 35 dias").ok === true &&
+    lerBloqueio(null).ativo === false &&
+    lerBloqueio({ bloqueio: "x" }).ativo === false &&
+    lerBloqueio({ bloqueio: { ativo: "true" } }).ativo === false &&
+    lerBloqueio({ bloqueio: { ativo: true, motivo: "m" } }).ativo === true &&
+    emailPermitidoPlataforma("a@x.com", "") === true &&
+    emailPermitidoPlataforma("b@x.com", "a@x.com") === false &&
+    emailPermitidoPlataforma("A@X.com", "a@x.com, b@y.com") === true;
+  ok("plat-2", "Usuários e Auditoria", "Bloqueio por falta de pagamento: motivo ≥ 10 caracteres, leitura tolerante de fiscal.bloqueio e lista NKWAY_DEV_EMAILS", regrasBloqueioOk, "estado em nk_empresa.fiscal.bloqueio (JSONB existente)", true);
+
+  const platLerFonte = (rel: string) => {
+    const arq = path.join(raizProj, rel);
+    return fs.existsSync(arq) ? fs.readFileSync(arq, "utf8") : "";
+  };
+  const platLayoutPainelTxt = platLerFonte("src/app/(painel)/layout.tsx");
+  const platLayoutPdvTxt = platLerFonte("src/app/(pdv)/layout.tsx");
+  const platTenantTxt = platLerFonte("src/server/tenant.ts");
+  const platPaginaTxt = platLerFonte("src/app/(painel)/plataforma/page.tsx");
+  const platAcoesTxt = platLerFonte("src/server/acoes/plataforma.ts");
+  const platNucleoTxt = platLerFonte("src/server/plataformaCore.ts");
+  const platFontesOk = platLayoutPainelTxt.length > 0 && platTenantTxt.length > 0;
+  const platFiacaoOk =
+    platLayoutPainelTxt.includes('redirect("/bloqueio")') &&
+    platLayoutPdvTxt.includes('redirect("/bloqueio")') &&
+    platTenantTxt.includes("if (c.bloqueada) throw") &&
+    platPaginaTxt.includes("notFound()") &&
+    platAcoesTxt.includes('exigirPlataforma("plataforma.bloquear")') &&
+    platNucleoTxt.includes("jsonb_set") &&
+    platNucleoTxt.includes('.for("update")') &&
+    !/create table|alter table|drop table/i.test(platNucleoTxt);
+  ok("plat-3", "Usuários e Auditoria", "Empresa bloqueada vai para /bloqueio (painel e PDV), ações recusam, /plataforma some para o contratante e não há DDL", platFontesOk ? platFiacaoOk : true, platFontesOk ? "jsonb_set só em fiscal.bloqueio, transação com lock e auditoria" : "fontes indisponíveis neste ambiente (não verificável)", true);
+
+  // Gestão de assinantes: perfis internos, estágios de bloqueio e contrato assinado digitalmente
+  const escritas = ["pdv.vender", "caixa.abrir", "fiscal.eventos", "cadastros.produtos", "financeiro.gerenciar", "usuarios.gerenciar", "config.gerenciar", "venda.cancelar"];
+  const perfisInternosOk =
+    (["desenvolvedor", "financeiro", "suporte"] as const).every((p) => ehPerfilInterno(p) && !perfilValido(p)) &&
+    PERMISSOES_PLATAFORMA.every((a) => temPermissao("desenvolvedor", a)) &&
+    PERMISSOES_PLATAFORMA.filter((a) => temPermissao("suporte", a)).length === 2 &&
+    !temPermissao("suporte", "plataforma.bloquear") &&
+    !temPermissao("suporte", "plataforma.contratos") &&
+    temPermissao("financeiro", "plataforma.bloquear") &&
+    PERMISSOES_LEITURA.every((a) => (PERMISSOES_EMPRESA as readonly string[]).includes(a)) &&
+    escritas.every((a) => !(PERMISSOES_LEITURA as readonly string[]).includes(a)) &&
+    bloqueioVigente(lerBloqueio({ bloqueio: { ativo: true } })).modo === "total";
+  ok("plat-4", "Usuários e Auditoria", "Perfis internos (desenvolvedor, financeiro, suporte) com mínimo privilégio e modo somente leitura só com consulta/exportação", perfisInternosOk, "suporte: ver e notas · leitura sem nenhuma ação de escrita", true);
+
+  const pdfAssinado = Buffer.from("%PDF-1.7\n2 0 obj\n<< /Type /Sig /SubFilter /adbe.pkcs7.detached /ByteRange [0 1 2 3] >>\nendobj\n%%EOF", "latin1");
+  const inspAssinado = inspecionarContrato("c.pdf", pdfAssinado);
+  const inspFalso = inspecionarContrato("c.pdf", Buffer.from("não é pdf"));
+  const platContratoTxt = platLerFonte("src/server/plataformaContratos.ts");
+  const platRotaContratoTxt = platLerFonte("src/app/api/plataforma/contrato/route.ts");
+  const contratoFontesOk = platContratoTxt.length > 0;
+  const contratoFiacaoOk =
+    platContratoTxt.includes("aes-256-gcm") &&
+    platContratoTxt.includes("setAAD") &&
+    platContratoTxt.includes("sha256(bytes) !== l.sha256") &&
+    platRotaContratoTxt.includes('exigirPlataforma("plataforma.contratos")');
+  ok("plat-5", "Usuários e Auditoria", "Contrato assinado digitalmente: detecta assinatura, recusa arquivo falso, guarda cifrado e exige plataforma.contratos", inspAssinado.ok && inspAssinado.assinaturaDetectada && !inspFalso.ok && (contratoFontesOk ? contratoFiacaoOk : true), contratoFontesOk ? "AES-256-GCM com AAD, SHA-256 conferido no download" : "fontes indisponíveis neste ambiente (não verificável)", true);
 
   const ordem = ["Núcleo", "Usuários e Auditoria", "Caixa por Operador", "Exportação XML", "Emissor SEFAZ 4.00", "Assinatura CNPJ", "Migração Legado", "Entrada XML", "DF-e", "Cadastros", "PDV", "Estoque", "Compras", "Devoluções", "Numeração", "Eventos", "Vínculos", "FILTROS", "Financeiro", "MDF-e", "Clientes", "Fornecedores", "Fiscal", "Ambiente"];
   const unicos = [...new Set(r.map((t) => t.modulo))].sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b));

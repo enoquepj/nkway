@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { usuarios } from "@/db/schema";
 import { planoById } from "@/lib/dominio";
-import { normalizarPerfil, perfilValido, rotuloPerfil, type PerfilUsuario } from "@/lib/permissoes";
+import { ehPerfilInterno, normalizarPerfil, perfilValido, rotuloPerfil, type PerfilUsuario } from "@/lib/permissoes";
 import { hashSenha } from "@/lib/session";
 import { registrarAuditoria } from "@/server/auditoria";
 import { comoErro, corpo, exigirPermissao, logico, texto } from "@/server/tenant";
@@ -123,6 +123,8 @@ export async function editarUsuario(bruto: {
       .where(and(eq(usuarios.id, id), eq(usuarios.empresaId, empresaId)))
       .limit(1);
     if (!alvo) return { ok: false, erro: "Usuário não encontrado nesta empresa." };
+    // usuário da equipe da plataforma é invisível e intocável para o contratante
+    if (ehPerfilInterno(alvo.papel) && !ehPerfilInterno(autor.papel)) return { ok: false, erro: "Usuário não encontrado nesta empresa." };
 
     const nome = texto(input.nome) || alvo.nome;
     const email = (texto(input.email) || alvo.email).toLowerCase();
@@ -220,6 +222,8 @@ export async function atribuirPerfilUsuario(bruto: { id?: string; papel?: string
       .where(and(eq(usuarios.id, id), eq(usuarios.empresaId, empresaId)))
       .limit(1);
     if (!alvo) return { ok: false, erro: "Usuário não pertence a esta empresa." };
+    // usuário da equipe da plataforma é invisível e intocável para o contratante
+    if (ehPerfilInterno(alvo.papel) && !ehPerfilInterno(autor.papel)) return { ok: false, erro: "Usuário não pertence a esta empresa." };
 
     const perfilAntigo = normalizarPerfil(alvo.papel);
     const perfilNovo = normalizarPerfil(papelStr);
@@ -265,6 +269,8 @@ export async function alternarStatusUsuario(bruto: { id?: string; ativo?: boolea
       .where(and(eq(usuarios.id, id), eq(usuarios.empresaId, empresaId)))
       .limit(1);
     if (!alvo) return { ok: false, erro: "Usuário não encontrado nesta empresa." };
+    // usuário da equipe da plataforma é invisível e intocável para o contratante
+    if (ehPerfilInterno(alvo.papel) && !ehPerfilInterno(autor.papel)) return { ok: false, erro: "Usuário não encontrado nesta empresa." };
 
     const atualAtivo = alvo.ativo !== false;
     const novoAtivo = input.ativo === undefined ? !atualAtivo : logico(input.ativo);

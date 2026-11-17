@@ -75,7 +75,7 @@ const pl = carregar("src/lib/plataforma.ts");
 
 await caso("perfil desenvolvedor é INTERNO: fora de PERFIS_USUARIO, recusado por perfilValido(), mapeado só para a própria empresa", () => {
   assert.ok(!perm.PERFIS_USUARIO.includes("desenvolvedor"));
-  assert.deepEqual([...perm.PERFIS_INTERNOS], ["desenvolvedor"]);
+  assert.deepEqual([...perm.PERFIS_INTERNOS], ["desenvolvedor", "financeiro", "suporte"]);
   assert.equal(perm.perfilValido("desenvolvedor"), false);
   assert.equal(perm.perfilValido("DESENVOLVEDOR"), false);
   assert.equal(perm.ehPerfilInterno(" Desenvolvedor "), true);
@@ -292,7 +292,8 @@ const somarDias = (iso, n) => {
 function ctx(empresa, usuario) {
   const plataforma = pl.temAcessoPlataforma(usuario, process.env.NKWAY_DEV_EMAILS);
   const bloqueio = pl.lerBloqueio(empresa.fiscal);
-  return { empresa, usuario, empresaId: empresa.id, plataforma, bloqueio, bloqueada: bloqueio.ativo && !plataforma };
+  const vigente = pl.bloqueioVigente(bloqueio, new Date());
+  return { empresa, usuario, empresaId: empresa.id, plataforma, bloqueio, bloqueada: vigente.ativo && vigente.modo === "total" && !plataforma, somenteLeitura: vigente.ativo && vigente.modo === "leitura" && !plataforma };
 }
 const entrarComo = async (empresaId, usuario) => {
   sessao = ctx(await lerEmpresa(empresaId), usuario);
@@ -537,13 +538,13 @@ try {
     const painel = ler("src/app/(painel)/layout.tsx");
     const pdv = ler("src/app/(pdv)/layout.tsx");
     assert.match(painel, /if \(c\.bloqueada\) redirect\("\/bloqueio"\)/);
-    assert.match(pdv, /if \(c\.bloqueada\) redirect\("\/bloqueio"\)/);
+    assert.match(pdv, /if \(c\.bloqueada \|\| c\.somenteLeitura\) redirect\("\/bloqueio"\)/);
     assert.match(painel, /acessoPlataforma: c\.plataforma/);
     const pagina = ler("src/app/(painel)/plataforma/page.tsx");
     assert.match(pagina, /if \(!c\.plataforma\) notFound\(\)/);
     const sessaoTxt = ler("src/lib/session.ts");
     assert.match(sessaoTxt, /const plataforma = temAcessoPlataforma\(usuario, process\.env\[ENV_DEV_EMAILS\]\)/);
-    assert.match(sessaoTxt, /const bloqueada = bloqueio\.ativo && !plataforma/);
+    assert.match(sessaoTxt, /const bloqueada = vigente\.ativo && vigente\.modo === "total" && !plataforma/);
     assert.match(ler("src/server/tenant.ts"), /if \(c\.bloqueada\) throw new Error\(MENSAGEM_EMPRESA_BLOQUEADA\)/);
     const nucleo = ler("src/server/plataformaCore.ts");
     assert.match(nucleo, /jsonb_set\(coalesce\(fiscal, '\{\}'::jsonb\), '\{bloqueio\}'/);
@@ -551,15 +552,19 @@ try {
     for (const arq of ["src/lib/plataforma.ts", "src/server/plataformaCore.ts", "src/server/acoes/plataforma.ts", "src/app/bloqueio/page.tsx"]) {
       assert.doesNotMatch(ler(arq), /create\s+table|alter\s+table|drop\s+table|drizzle-kit/i, arq);
     }
-    const migracoes = fs.readdirSync("supabase/migrations").filter((f) => /plataforma|bloqueio/i.test(f));
-    assert.deepEqual(migracoes, [], "bloqueio não tem migração");
-    assert.doesNotMatch(ler("src/db/schema.ts"), /plataforma|bloqueio/i, "schema intocado");
+    // o BLOQUEIO continua sem migração (vive em fiscal.bloqueio); só a gestão de assinantes tem tabelas novas, aditivas
+    const migracoes = fs.readdirSync("supabase/migrations").filter((f) => /plataforma|bloqueio/i.test(f)).sort();
+    assert.deepEqual(migracoes, ["20261116_plataforma_gestao.sql", "20261117_plataforma_contrato.sql"], "só as migrações aditivas da gestão");
+    assert.ok(!migracoes.some((f) => /bloqueio/i.test(f)), "bloqueio não tem migração");
+    const esquema = ler("src/db/schema.ts");
+    assert.doesNotMatch(esquema, /bloqueio/i, "o bloqueio não ganhou coluna nem tabela");
+    assert.deepEqual([...esquema.matchAll(/"(nk_plataforma_[a-z_]+)"/g)].map((m) => m[1]).sort(), ["nk_plataforma_contrato", "nk_plataforma_empresa", "nk_plataforma_evento", "nk_plataforma_mrr_dia"]);
   });
 
   await caso("tela de bloqueio do cliente mostra aviso e faturas, mas NUNCA o motivo interno; menu da plataforma só com acesso confirmado", () => {
     const pagina = ler("src/app/bloqueio/page.tsx");
     assert.doesNotMatch(pagina, /\.motivo|bloqueio\.|porNome/, "motivo interno fora da tela do cliente");
-    assert.match(pagina, /if \(!c\.bloqueada\) redirect\("\/"\)/);
+    assert.match(pagina, /if \(!c\.bloqueada && !c\.somenteLeitura\) redirect\("\/"\)/);
     assert.match(pagina, /MENSAGEM_EMPRESA_BLOQUEADA/);
     const shell = ler("src/components/shell.tsx");
     assert.match(shell, /dados\.acessoPlataforma \? \[\.\.\.GRUPOS, GRUPO_PLATAFORMA\] : GRUPOS/);
@@ -597,8 +602,8 @@ try {
       assert.equal(comoDev.status, 200);
       const html = await comoDev.text();
       assert.match(html, /MRR/);
-      assert.match(html, /Assinaturas em atraso/);
-      assert.match(html, /Modo demonstração/);
+      assert.match(html, /Para agir hoje/, "visão geral abre com a fila do dia");
+      assert.match(html, /Atrasos e demonstração/, "aba com as tabelas de atraso e modo demonstração");
       assert.match(html, /Financeiro e bloqueios/, "grupo no menu do desenvolvedor");
       for (const segredo of ["SEGREDO-XYZ-123", "SERIAL-SECRETO", "SEGREDO-D"]) assert.ok(!html.includes(segredo), `vazou no HTML: ${segredo}`);
       const menuAdmin = await (await get("/produtos", cookieDe(sede, adminSede.id))).text();

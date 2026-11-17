@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { dataBR, moeda } from "@/lib/dominio";
-import { MENSAGEM_EMPRESA_BLOQUEADA } from "@/lib/plataforma";
+import { MENSAGEM_EMPRESA_BLOQUEADA, MENSAGEM_SOMENTE_LEITURA } from "@/lib/plataforma";
 import { contexto } from "@/lib/session";
 import { listarFaturasAbertasDaEmpresa } from "@/server/plataformaCore";
 import { BotaoSairBloqueio } from "./BotaoSairBloqueio";
@@ -17,17 +18,18 @@ export const metadata: Metadata = { title: "Acesso suspenso" };
 export default async function BloqueioPage() {
   const c = await contexto();
   if (!c) redirect("/login");
-  if (!c.bloqueada) redirect("/");
+  if (!c.bloqueada && !c.somenteLeitura) redirect("/");
 
   const faturas = await listarFaturasAbertasDaEmpresa(c.empresaId);
   const nome = c.empresa.nomeFantasia || c.empresa.nome;
+  const leitura = c.somenteLeitura;
 
   return (
     <main className="mx-auto grid min-h-screen max-w-2xl place-items-center px-5 py-10">
       <section className="w-full rounded-2xl border border-ink-100 bg-white p-7 shadow-[0_24px_60px_rgba(16,24,40,0.12)]">
-        <p className="micro text-rose-700">Acesso suspenso</p>
+        <p className={leitura ? "micro text-amber-700" : "micro text-rose-700"}>{leitura ? "Somente leitura" : "Acesso suspenso"}</p>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-ink-900">{nome}</h1>
-        <p className="mt-3 text-[14px] leading-relaxed text-ink-700">{MENSAGEM_EMPRESA_BLOQUEADA}</p>
+        <p className="mt-3 text-[14px] leading-relaxed text-ink-700">{leitura ? MENSAGEM_SOMENTE_LEITURA : MENSAGEM_EMPRESA_BLOQUEADA}</p>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-500">
           Seus dados continuam guardados e nada foi apagado. Assim que o pagamento for confirmado e o acesso liberado pela
           equipe, o sistema volta ao normal.
@@ -75,7 +77,12 @@ export default async function BloqueioPage() {
           </div>
         )}
 
-        <div className="mt-6">
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {leitura && (
+            <Link href="/" className="rounded-lg bg-way-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-way-700">
+              Continuar em modo somente leitura
+            </Link>
+          )}
           <BotaoSairBloqueio />
         </div>
       </section>

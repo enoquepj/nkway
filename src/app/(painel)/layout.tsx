@@ -22,6 +22,7 @@ export default async function PainelLayout({ children }: { children: React.React
     uf: c.empresa.uf,
     ambiente: String(((c.empresa.fiscal ?? {}) as Record<string, unknown>).ambiente ?? "2"),
     acessoPlataforma: c.plataforma,
+    modoLeitura: c.somenteLeitura,
   };
 
   return <Shell dados={dados}>{children}</Shell>;

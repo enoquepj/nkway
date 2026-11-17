@@ -1,5 +1,5 @@
-import { rotuloPerfil, temPermissao, type PermissaoAcao, type PermissaoPlataforma } from "@/lib/permissoes";
-import { MENSAGEM_EMPRESA_BLOQUEADA } from "@/lib/plataforma";
+import { PERMISSOES_LEITURA, rotuloPerfil, temPermissao, type PermissaoAcao, type PermissaoPlataforma } from "@/lib/permissoes";
+import { MENSAGEM_EMPRESA_BLOQUEADA, MENSAGEM_SOMENTE_LEITURA } from "@/lib/plataforma";
 import { contexto } from "@/lib/session";
 
 /** todo action de escrita resolve o tenant pela sessão — nunca pelo cliente */
@@ -8,6 +8,23 @@ export async function tenant() {
   if (!c) throw new Error("Sessão expirada ou usuário inativo. Entre novamente.");
   // Empresa bloqueada por falta de pagamento: nenhuma escrita passa (uma aba antiga do PDV não segue vendendo).
   if (c.bloqueada) throw new Error(MENSAGEM_EMPRESA_BLOQUEADA);
+  // Somente leitura: ações sem permissão declarada são tratadas como escrita e recusadas.
+  if (c.somenteLeitura) throw new Error(MENSAGEM_SOMENTE_LEITURA);
+  return c;
+}
+
+/**
+ * Valida no backend se o usuário autenticado possui a permissão exigida pela ação.
+ * Em modo somente leitura só passam as ações de `PERMISSOES_LEITURA` (consultar e exportar).
+ */
+export async function exigirPermissao(acao: PermissaoAcao) {
+  const c = await contexto();
+  if (!c) throw new Error("Sessão expirada ou usuário inativo. Entre novamente.");
+  if (c.bloqueada) throw new Error(MENSAGEM_EMPRESA_BLOQUEADA);
+  if (c.somenteLeitura && !PERMISSOES_LEITURA.includes(acao)) throw new Error(MENSAGEM_SOMENTE_LEITURA);
+  if (!temPermissao(c.usuario.papel, acao)) {
+    throw new Error(`Acesso negado: o perfil ${rotuloPerfil(c.usuario.papel)} não possui permissão para esta ação (${acao}).`);
+  }
   return c;
 }
 
@@ -20,15 +37,6 @@ export async function exigirPlataforma(acao: PermissaoPlataforma) {
   const c = await contexto();
   if (!c) throw new Error("Sessão expirada ou usuário inativo. Entre novamente.");
   if (!c.plataforma || !temPermissao(c.usuario.papel, acao)) throw new Error("Acesso negado.");
-  return c;
-}
-
-/** Valida no backend se o usuário autenticado possui a permissão exigida pela ação */
-export async function exigirPermissao(acao: PermissaoAcao) {
-  const c = await tenant();
-  if (!temPermissao(c.usuario.papel, acao)) {
-    throw new Error(`Acesso negado: o perfil ${rotuloPerfil(c.usuario.papel)} não possui permissão para esta ação (${acao}).`);
-  }
   return c;
 }
 

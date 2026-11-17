@@ -47,7 +47,7 @@ await caso("sanitizar: vias aceita só 1–3; layout só 80mm/A4; fonte só norm
 await caso("sanitizar: textos são aparados e limitados (logo 40, rodapé 140, confissão 600, sem controle)", () => {
   const s = cfg.sanitizarConfigPdvImpressao({ logoTexto: "  A".repeat(50), mensagemRodape: "B".repeat(500), confissaoTexto: "CD  ok" });
   assert.ok(s.logoTexto.length <= 40); assert.ok(s.mensagemRodape.length <= 140); assert.ok(s.confissaoTexto.length <= 600);
-  assert.doesNotMatch(s.confissaoTexto, / /);
+  assert.doesNotMatch(s.confissaoTexto, /[\u0000-\u001f\u007f]/);
   assert.ok(cfg.sanitizarConfigPdvImpressao({ confissaoTexto: "   " }).confissaoTexto.length > 20);
 });
 await caso("sanitizar: booleanos aceitam 1/0 e sim/não; resto volta ao padrão", () => {

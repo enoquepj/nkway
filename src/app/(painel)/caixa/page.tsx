@@ -14,7 +14,7 @@ export default async function CaixaPage() {
   const papel = normalizarPerfil(c.usuario.papel);
   const [sessoes, usuariosEmpresa] = await Promise.all([
     listarSessoesCaixa(c.empresaId, c.usuario.id, papel),
-    listarUsuarios(c.empresaId),
+    listarUsuarios(c.empresaId, { papel: c.usuario.papel }),
   ]);
   const historico = sessoes.map(projetarCaixaVisivel);
   const sessaoAtual = historico.find((s): s is CaixaSessaoAbertaVisivel => s.status === "aberto" && s.operadorId === c.usuario.id) ?? null;

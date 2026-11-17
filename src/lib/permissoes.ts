@@ -75,17 +75,17 @@ export type PermissaoAcao = (typeof PERMISSOES_EMPRESA)[number];
  * não podem ser atribuídos por tela (`perfilValido()` os recusa) e só existem por
  * atribuição direta no banco (ver VERCEL_SUPABASE.md).
  */
-export const PERFIS_INTERNOS = ["desenvolvedor"] as const;
+export const PERFIS_INTERNOS = ["desenvolvedor", "financeiro", "suporte"] as const;
 export type PerfilInterno = (typeof PERFIS_INTERNOS)[number];
 
-export const ROTULO_PERFIL_INTERNO: Record<PerfilInterno, string> = { desenvolvedor: "Desenvolvedor" };
+export const ROTULO_PERFIL_INTERNO: Record<PerfilInterno, string> = { desenvolvedor: "Desenvolvedor", financeiro: "Financeiro (plataforma)", suporte: "Suporte técnico" };
 
 /**
  * Permissões da ÁREA TÉCNICA da plataforma (`/plataforma`): financeiro de todas as empresas,
  * atrasos, modo demonstração e bloqueio por falta de pagamento. Lista SEPARADA de
  * `PERMISSOES_EMPRESA`: o administrador de uma empresa não herda nenhuma delas.
  */
-export const PERMISSOES_PLATAFORMA = ["plataforma.ver", "plataforma.bloquear"] as const;
+export const PERMISSOES_PLATAFORMA = ["plataforma.ver", "plataforma.notas", "plataforma.comercial", "plataforma.bloquear", "plataforma.contratos"] as const;
 export type PermissaoPlataforma = (typeof PERMISSOES_PLATAFORMA)[number];
 
 /** Qualquer permissão checável por `temPermissao()`. */
@@ -184,6 +184,9 @@ export function normalizarPerfil(papel: string | null | undefined): PerfilUsuari
   // Perfil interno: na PRÓPRIA empresa o desenvolvedor opera como administrador (quem recebe o perfil
   // costuma ser o dono da empresa-sede). As permissões `plataforma.*` vêm de MATRIZ_INTERNA, nunca daqui.
   if (p === "owner" || p === "admin" || p === "administrador" || p === "desenvolvedor") return "administrador";
+  // perfis internos da equipe: na PRÓPRIA empresa o financeiro supervisiona como gerente e o suporte opera como operador
+  if (p === "financeiro") return "gerente";
+  if (p === "suporte") return "operador";
   if (p === "gerente" || p === "manager") return "gerente";
   if (p === "vendedor") return "vendedor";
   return "operador";
@@ -197,9 +200,30 @@ export function perfilValido(papel: string | null | undefined): papel is PerfilU
   return PERFIS_USUARIO.includes(String(papel ?? "").trim().toLowerCase() as PerfilUsuario);
 }
 
+/**
+ * Matriz da equipe da plataforma (mínimo privilégio):
+ *  - desenvolvedor: tudo;
+ *  - financeiro: ver, notas, comercial, bloquear e contratos;
+ *  - suporte (técnico): ver e notas — não bloqueia, não mexe em cortesia/teste e não vê contratos.
+ */
 const MATRIZ_INTERNA: Record<PerfilInterno, readonly PermissaoPlataforma[]> = {
   desenvolvedor: PERMISSOES_PLATAFORMA,
+  financeiro: ["plataforma.ver", "plataforma.notas", "plataforma.comercial", "plataforma.bloquear", "plataforma.contratos"],
+  suporte: ["plataforma.ver", "plataforma.notas"],
 };
+
+/**
+ * Ações que continuam liberadas na empresa em modo SOMENTE LEITURA (pendência financeira):
+ * consultar e exportar. Qualquer outra ação de escrita é recusada em `exigirPermissao()`.
+ */
+export const PERMISSOES_LEITURA: readonly PermissaoAcao[] = [
+  "usuarios.ver",
+  "auditoria.ver",
+  "documentos.ver",
+  "documentos.exportar_xml",
+  "caixa.relatorio_todos",
+  "caixa.auditoria",
+];
 
 export function permissoesDoPerfil(papel: string | null | undefined): PermissaoAcao[] {
   const perfil = normalizarPerfil(papel);

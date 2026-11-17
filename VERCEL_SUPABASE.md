@@ -67,6 +67,7 @@ Variáveis:
 - `AUTH_SECRET`: deve ser Secret forte antes de operação comercial.
 - `NKWAY_SEED`: ausente/on habilita demo; `off` desliga.
 - `NKWAY_DEV_EMAILS` (opcional, Secret): e-mails que podem entrar na área técnica `/plataforma`, separados por vírgula. Ausente = vale só o perfil `desenvolvedor`; definida = só esses e-mails; definida sem nenhum e-mail válido = ninguém. Nunca mostrar o valor.
+- `PLATAFORMA_CRYPTO_KEY` (opcional, Secret): chave que cifra os contratos assinados anexados na área técnica (AES-256-GCM). Ausente = usa `DFE_SECRET`, senão `AUTH_SECRET`. **Defina uma chave própria e estável ANTES de anexar contratos reais e não a troque depois**: trocar a chave (ou o `AUTH_SECRET`, se for ele a fonte) deixa os contratos já guardados ilegíveis. Nunca mostrar o valor.
 - Variáveis `VITE_*`: legado, ignoradas pelo Next.
 
 Nunca mostrar o campo Valor. Se uma senha aparecer em print/chat, rotacioná-la e atualizar o Vercel.
@@ -142,3 +143,18 @@ update nk_usuario set papel = 'administrador' where lower(email) = lower('SEU_EM
 - A empresa-sede do desenvolvedor não pode ser bloqueada, e o desenvolvedor nunca fica trancado para fora.
 - Bloquear **não apaga nada**. Pagar a fatura **não desbloqueia sozinho**: desbloqueie em `/plataforma` com um motivo.
 - Não rode `supabase/schema.sql`, `drizzle-kit push --force` nem nada com `DATABASE_URL` para isso.
+
+## 9. Gestão de assinantes (etapas A, B e C) — o que fazer depois do deploy
+
+- **Tabelas novas, sem ação sua:** `nk_plataforma_evento`, `nk_plataforma_empresa`, `nk_plataforma_mrr_dia` e `nk_plataforma_contrato` são criadas sozinhas no boot do servidor por `src/db/migracao.ts` (aditivas e idempotentes). Os arquivos `supabase/migrations/20261116_plataforma_gestao.sql` e `20261117_plataforma_contrato.sql` existem só como referência: **não precisa rodar à mão**. Nenhum dado existente é alterado.
+- **Perfis da equipe** (só por SQL, como o desenvolvedor; confira que volta 1 linha antes do `update`; valores exatos em minúsculas):
+```sql
+update nk_usuario set papel = 'suporte'    where id = 'COLE-AQUI-O-ID';  -- ver e anotar
+update nk_usuario set papel = 'financeiro' where id = 'COLE-AQUI-O-ID';  -- ver, notas, cortesia/teste, bloquear e contratos
+```
+- Os perfis `suporte` e `financeiro` também respeitam `NKWAY_DEV_EMAILS` (se definida, só esses e-mails entram). Na própria empresa o financeiro age como gerente e o suporte como operador. O contratante nunca os vê.
+- **Modo somente leitura:** a empresa continua consultando e exportando (documentos, XML, relatórios, auditoria); PDV, vendas e qualquer alteração ficam suspensos. Bloqueio **total** fecha painel e PDV. Em ambos a equipe da plataforma não é afetada.
+- **Bloqueio agendado:** vale sozinho a partir da data (não há rotina agendada; vale na primeira requisição do dia, fuso de Rondônia). Dá para cancelar antes ou desbloquear depois.
+- **Contrato assinado:** PDF/P7S/P7M/XML até 4 MB. A tela **detecta** assinatura digital, mas **não valida** a cadeia nem a validade jurídica: confira no verificador oficial (ITI ou gov.br) antes de arquivar. O conteúdo é guardado cifrado.
+- **Teste rápido após publicar:** abra `/plataforma` com o desenvolvedor → ficha de uma empresa → anexe um PDF assinado → baixe de volta e confira que é o mesmo arquivo.
+- Não rode `supabase/schema.sql`, `drizzle-kit push --force` nem nada com `DATABASE_URL` para isto.

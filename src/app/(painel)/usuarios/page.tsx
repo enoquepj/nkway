@@ -16,7 +16,7 @@ export default async function UsuariosPage() {
   const podeVerAuditoria = temPermissao(papel, "auditoria.ver");
 
   const [usuarios, auditorias] = await Promise.all([
-    podeVerUsuarios ? listarUsuarios(c.empresaId) : Promise.resolve([]),
+    podeVerUsuarios ? listarUsuarios(c.empresaId, { papel: c.usuario.papel }) : Promise.resolve([]),
     podeVerAuditoria ? listarAuditorias(c.empresaId) : Promise.resolve([]),
   ]);
 

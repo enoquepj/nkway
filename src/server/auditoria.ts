@@ -4,7 +4,7 @@
  */
 import { db } from "@/db";
 import { auditorias } from "@/db/schema";
-import { normalizarPerfil } from "@/lib/permissoes";
+import { ehPerfilInterno, normalizarPerfil } from "@/lib/permissoes";
 
 const CAMPOS_SENSIVEIS = new Set([
   "senha",
@@ -56,7 +56,8 @@ export async function registrarAuditoria(input: RegistroAuditoriaInput, executor
     empresaId: input.empresaId,
     usuarioId: input.usuario?.id ?? null,
     usuarioNome: String(input.usuario?.nome ?? "Sistema").slice(0, 120),
-    usuarioPapel: input.usuario?.papel ? normalizarPerfil(input.usuario.papel) : "sistema",
+    // perfil interno (desenvolvedor/financeiro/suporte) é gravado como está: a trilha precisa mostrar quem agiu pela plataforma
+    usuarioPapel: input.usuario?.papel ? (ehPerfilInterno(input.usuario.papel) ? input.usuario.papel.trim().toLowerCase() : normalizarPerfil(input.usuario.papel)) : "sistema",
     acao: String(input.acao).slice(0, 80),
     entidade: String(input.entidade).slice(0, 60),
     registroId: input.registroId != null ? String(input.registroId).slice(0, 120) : "",

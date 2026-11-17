@@ -1,6 +1,7 @@
 import {
   bigint,
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -768,3 +769,92 @@ export type CaixaSessaoRow = typeof caixaSessoes.$inferSelect;
 export type CaixaMovimentoRow = typeof caixaMovimentos.$inferSelect;
 export type AssinaturaRow = typeof assinaturas.$inferSelect;
 export type AssinaturaFaturaRow = typeof assinaturaFaturas.$inferSelect;
+
+
+/* ------------------------------------------------------------------ gestão de assinantes (área técnica) */
+
+/** Linha do tempo interna por empresa: nota, contato, promessa de pagamento, prorrogação de teste, cortesia, etiquetas. Invisível ao contratante. */
+export const plataformaEventos = pgTable(
+  "nk_plataforma_evento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: uuid("empresa_id").notNull().references(() => empresas.id, { onDelete: "cascade" }),
+    /** nota | contato | promessa | prorrogacao | cortesia | etiqueta */
+    tipo: text("tipo").notNull(),
+    /** whatsapp | email | telefone | presencial | outro (contato) */
+    canal: text("canal").notNull().default(""),
+    /** atendeu | nao_atendeu | prometeu_pagar | recusou | sem_retorno (contato) */
+    resultado: text("resultado").notNull().default(""),
+    texto: text("texto").notNull().default(""),
+    promessaAte: date("promessa_ate"),
+    autorId: uuid("autor_id"),
+    autorNome: text("autor_nome").notNull().default(""),
+    dados: jsonb("dados").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [index("nk_plat_evento_empresa_idx").on(t.empresaId, t.createdAt)],
+);
+
+/** Atributos comerciais internos (1 linha por empresa): responsável, etiquetas e cortesia. */
+export const plataformaEmpresas = pgTable("nk_plataforma_empresa", {
+  empresaId: uuid("empresa_id").primaryKey().references(() => empresas.id, { onDelete: "cascade" }),
+  responsavelNome: text("responsavel_nome").notNull().default(""),
+  etiquetas: jsonb("etiquetas").$type<string[]>().notNull().default([]),
+  cortesiaAte: date("cortesia_ate"),
+  cortesiaMotivo: text("cortesia_motivo").notNull().default(""),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow(),
+  atualizadoPor: text("atualizado_por").notNull().default(""),
+});
+
+/** Retrato diário do MRR (gravado quando alguém abre /plataforma): dá histórico real de crescimento e churn. */
+export const plataformaMrrDia = pgTable("nk_plataforma_mrr_dia", {
+  dia: date("dia").primaryKey(),
+  mrr: numeric("mrr", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  assinaturasAtivas: integer("assinaturas_ativas").notNull().default(0),
+  empresas: integer("empresas").notNull().default(0),
+  valorVencido: numeric("valor_vencido", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  faturasVencidas: integer("faturas_vencidas").notNull().default(0),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow(),
+});
+
+/** bytea como Buffer (conteúdo de contratos, já CIFRADO pela aplicação). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+/** Contrato assinado digitalmente anexado a uma empresa (área técnica). Conteúdo cifrado (AES-256-GCM); metadados em claro. Nunca apagado: o antigo é arquivado. */
+export const plataformaContratos = pgTable(
+  "nk_plataforma_contrato",
+  {
+    id: uuid("id").primaryKey(),
+    empresaId: uuid("empresa_id").notNull().references(() => empresas.id, { onDelete: "cascade" }),
+    nomeArquivo: text("nome_arquivo").notNull(),
+    /** pdf | p7s | p7m | xml */
+    formato: text("formato").notNull(),
+    mime: text("mime").notNull(),
+    tamanho: integer("tamanho").notNull(),
+    sha256: text("sha256").notNull(),
+    conteudoCifrado: bytea("conteudo_cifrado").notNull(),
+    assinaturaDetectada: boolean("assinatura_detectada").notNull().default(false),
+    qtdAssinaturas: integer("qtd_assinaturas").notNull().default(0),
+    padrao: text("padrao").notNull().default(""),
+    /** icp_brasil | govbr | outro */
+    tipoAssinatura: text("tipo_assinatura").notNull().default(""),
+    assinadoEm: date("assinado_em"),
+    signatarios: text("signatarios").notNull().default(""),
+    vigenciaInicio: date("vigencia_inicio"),
+    vigenciaFim: date("vigencia_fim"),
+    observacao: text("observacao").notNull().default(""),
+    /** vigente | arquivado */
+    status: text("status").notNull().default("vigente"),
+    enviadoPorId: uuid("enviado_por_id"),
+    enviadoPorNome: text("enviado_por_nome").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    arquivadoEm: timestamp("arquivado_em", { withTimezone: true }),
+    arquivadoPor: text("arquivado_por").notNull().default(""),
+    arquivadoMotivo: text("arquivado_motivo").notNull().default(""),
+  },
+  (t) => [index("nk_plat_contrato_empresa_idx").on(t.empresaId, t.createdAt)],
+);
