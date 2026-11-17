@@ -1,8 +1,8 @@
 # APP ANDROID DE VENDAS — NKWAY (estudo de mercado + arquitetura)
 
-> **Status: ETAPAS 1 e 2 IMPLEMENTADAS (2026-11-17) — fundação somente leitura + vendas pelo app. Etapas 3+ planejadas.**
-> Etapa 1 = só arquivos novos (token, núcleo de leitura, 3 rotas, suíte 17). Etapa 2 = venda mobile reutilizando o núcleo do PDV web, extraído para `src/server/pdvCore.ts` (padrão `caixaCore`; lógica inalterada, provada por smoke + ações).
-> Base: `main` `086d2cd` + etapa 49 (A4) + etapa 50 (mobile Etapa 1) + etapa 51 (mobile Etapa 2), todas locais. Produção: https://nkway.vercel.app (health ok).
+> **Status: ETAPAS 1 e 2 PUBLICADAS e implantadas (2026-11-17, `main` `7e8c148`) — fundação somente leitura + vendas pelo app. Etapa 3 (caixa) é a próxima.**
+> Etapa 1 = token, núcleo de leitura, 3 rotas, suíte 17. Etapa 2 = venda mobile reutilizando o núcleo do PDV web, extraído para `src/server/pdvCore.ts` (padrão `caixaCore`; lógica inalterada, provada por smoke + ações).
+> Base: `main` `7e8c148` (etapas 49 A4 + 50 mobile leitura + 51 mobile vendas publicadas). Produção: https://nkway.vercel.app no mesmo SHA (health ok).
 > Validação: typegen, tsc, build, `build_and_start`, mobile API 17/17, mobile vendas 12/12, smoke 64/64, diagnóstico 240/240, ações 172/0.
 > Sem mudança de infraestrutura, banco, schema, RLS, segredo ou `package.json`. Cada etapa: "uma tarefa por vez" + validação obrigatória completa (seção 1 de `CONTEXTO_ARENA.md`).
 
@@ -134,7 +134,7 @@ App Android (Kotlin / React Native)
 - **Compartilhamento de lógica:** o servidor é a fonte de verdade. As libs TS puras (`pagamentoPdv`, `caixa`, `multiplicadorPdv`, `balcaoPdv`, `dominio`) podem ser compartilhadas com o app no futuro via pacote/workspace — decisão separada, sem acoplar agora.
 - **Banco:** nenhuma tabela nova nesta etapa. Se uma etapa futura precisar rastrear aparelho/sync, serão tabelas **aditivas** (`nk_dispositivo`, `nk_sync_cursor`) com migração idempotente, sem tocar no legado — só com a tarefa aprovada.
 
-### 6.1 ETAPA 1 — Fundação da API mobile (SOMENTE LEITURA) ✔ FEITA (2026-11-17)
+### 6.1 ETAPA 1 — Fundação da API mobile (SOMENTE LEITURA) ✔ FEITA e PUBLICADA em `7e8c148` (2026-11-17)
 
 **Arquivos novos (6):** `src/lib/mobileToken.ts` · `src/server/mobileCore.ts` · `src/app/api/mobile/entrar/route.ts` · `src/app/api/mobile/sessao/route.ts` · `src/app/api/mobile/sync/route.ts` · `scripts/testar-mobile-api.mjs`.
 
@@ -149,7 +149,7 @@ App Android (Kotlin / React Native)
 
 **Validação:** typegen, tsc, build, `build_and_start`, suíte mobile **17/17** (HTTP real por perfil), smoke **62/62**, diagnóstico **240/240**, ações **172/0**. Sem regressão.
 
-### 6.2 ETAPA 2 — Vendas no app (escrita, idempotente) ✔ FEITA (2026-11-17)
+### 6.2 ETAPA 2 — Vendas no app (escrita, idempotente) ✔ FEITA e PUBLICADA em `7e8c148` (2026-11-17)
 
 **Arquivos:** novo `src/server/pdvCore.ts` (núcleo de venda extraído de `acoes/pdv.ts`, lógica inalterada); `acoes/pdv.ts` passa a importar do núcleo (actions web idênticas, tipos públicos reexportados); novos `src/server/mobileVendas.ts` e `src/app/api/mobile/vendas/route.ts`; suíte `scripts/testar-mobile-vendas.mjs` (12 cenários); as duas suítes mobile integradas ao `smoke.sh`.
 
@@ -201,8 +201,8 @@ Resumo do turno, situação do caixa e sugestão de reposição. **Relatórios g
 
 ## 9. A sua parte a executar
 
-### Agora — Etapas 1 e 2 prontas para publicar
-1. **GitHub Desktop:** marcar os arquivos das etapas 49–51 (código/testes + documentos), escrever no Summary `A4 venda sem nota + API mobile Etapas 1 e 2` → **Commit to main** → **Push origin**. Está tudo validado em conjunto; pode commitar junto ou separar por etapa (49 A4 · 50 mobile leitura · 51 mobile vendas).
+### Agora — Etapas 1 e 2 já publicadas (`7e8c148`); a próxima é a Etapa 3 (caixa)
+1. **GitHub Desktop:** as etapas 49–51 já estão no main e em produção. Para seguir, publique só os documentos atualizados (e, se quiser, os utilitários `scripts/APLICAR_PACOTE.cmd` / `scripts/aplicar-pacote-mobile.mjs`) → **Commit to main** → **Push origin**. Depois confira `/api/health` e `/api/versao`.
 2. **Conferir o deploy:** aguardar a Vercel e abrir `https://nkway.vercel.app/api/health` (deve seguir `{"ok":true}`) e `/api/versao` (deve mostrar o SHA do **novo** commit).
 3. **(Opcional, somente leitura) Testar a API em produção** com o login demo, no prompt de comando:
    - `curl -s -X POST https://nkway.vercel.app/api/mobile/entrar -H "content-type: application/json" -d "{\"email\":\"demo@nkway.com.br\",\"senha\":\"nkway123\"}"` → devolve um `token`.

@@ -33,7 +33,7 @@ Nesta retomada, `GET /api/health` respondeu HTTP 200 `{"ok":true}` e `GET /api/v
 | Item | Estado |
 |---|---|
 | Site | `https://nkway.vercel.app` |
-| Health | `GET /api/health` = HTTP 200 `{"ok":true}`; `/api/versao` identifica `086d2cd`/`production` (2026-11-17) |
+| Health | `GET /api/health` = HTTP 200 `{"ok":true}`; `/api/versao` identifica `7e8c148`/`production` (2026-11-17) |
 | A4 do DAV / venda sem nota | Layout não fiscal completo em entrega local sobre `086d2cd` (item 49 de `CONTEXTO_ARENA.md`): `pdv-62` verde, smoke 62/62, diagnóstico 240/240; publicar para valer em produção |
 | Área técnica da plataforma | Itens 45 e 46 de `CONTEXTO_ARENA.md`: `/plataforma` com financeiro, atrasos, demonstração, bloqueio (total, somente leitura, agendado e em lote), fila de ação, ficha, cobrança por WhatsApp/e-mail, notas, promessa, cortesia, teste, MRR diário e contrato assinado digitalmente (cifrado). Perfis internos `desenvolvedor`, `financeiro`, `suporte`. 4 tabelas `nk_plataforma_*` aditivas criadas no boot. Primeiro acesso e variáveis (`NKWAY_DEV_EMAILS`, `PLATAFORMA_CRYPTO_KEY`): `VERCEL_SUPABASE.md` §8 e §9. |
 | Identificação de deploy | Código no `main` e comprovado em produção: `GET /api/versao` (200, identificado), cabeçalhos do health e conferência em `/prontidao`. Sem metadados locais, informa não identificado; não altera variáveis. |
