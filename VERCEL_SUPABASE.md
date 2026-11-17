@@ -1,8 +1,8 @@
 # NKWAY — estado oficial Vercel + Supabase
 
-**Base desta retomada:** `main` `086d2cd` (`Menu 2026-11-17`, 2026-11-17; conferido em 2026-11-17)  
+**Base desta retomada:** `main` `7e8c148` (`App_Androide_vendas`, 17/11/2026; conferido por clone em 2026-11-17)  
 **Produção:** https://nkway.vercel.app  
-**Produção reconferida em 2026-11-17 (leitura):** `GET /api/health` → HTTP 200 `{"ok":true}`; `GET /api/versao` → HTTP 200 `{"identificado":true,"commit":"086d2cdb2b6478d99ab75030d142919cd1c2a628","commitCurto":"086d2cd","ambiente":"production","origem":"vercel"}`
+**Produção reconferida em 2026-11-17 (leitura):** `GET /api/health` → HTTP 200 `{"ok":true}`; `GET /api/versao` → HTTP 200 `{"identificado":true,"commit":"7e8c148f7ab7bfa65473edee077d4b0ffb41f187","commitCurto":"7e8c148","ambiente":"production","origem":"vercel"}`. Após publicar a Etapa 3, conferir de novo o SHA do **novo** commit (health primeiro).
 
 O `main` `086d2cd` contém o Menu × Configurações (item 48), a Auditoria de Caixa única em `/caixa`, a área técnica `/plataforma` e a gestão de assinantes (etapas A, B e C), além de tudo da base anterior (`a16fe24`, impressão, DAV, login sem SQL e logout por `/api/sair`). Pendente local sobre `086d2cd`: a conclusão do A4 não fiscal do DAV e da venda sem nota (item 49 de `CONTEXTO_ARENA.md`), que zera a única falha do baseline (`pdv-62`). O baseline passou em prévia e banco **locais**: typegen, tsc, build, `build_and_start`, smoke 62/62, diagnóstico 240/240 (25 módulos, 0 críticos), suíte PDV/impressão 20 cenários (4 novos do A4), menu × configurações 13 (com HTTP real por perfil), auditoria de caixa 18, fechamento cego 57, ações 172/0. Não houve teste autenticado em produção; o aceite contábil/SEFAZ continua pendente. Nenhuma alteração de Vercel, Supabase, conexão ou segredos.
 
@@ -85,6 +85,8 @@ Antes de investigar qualquer problema de infraestrutura:
 Login demo (enquanto seed estiver ativo): `demo@nkway.com.br` / `nkway123`.
 
 ## 6. Próximos trabalhos
+
+- **Etapa 3 — caixa mobile (2026-11-17, FEITA localmente sobre `7e8c148`, publicação pendente):** 5 rotas `/api/mobile/caixa/*` (abrir, movimentar, fechar às cegas, homologar, estado) reaproveitando `src/server/caixaCore.ts` + `src/lib/caixa.ts`; as operações de abertura/movimentação/homologação foram extraídas de `src/server/acoes/caixa.ts` para o núcleo, sem mudar o web. Esperados só no servidor, valores contados em texto (`lerValorDinheiro`), DIVERGE pendente, PIN de gerente, `idFila` e limite de gaveta recusando venda em dinheiro no servidor. Suíte 21 cenários integrada ao smoke (65/65). **Nenhuma mudança de Vercel, Supabase, `DATABASE_URL`, schema, RLS, segredo, variável ou `package.json`.** Depois do deploy: health → `/api/versao` → comparar com o SHA do novo commit. Detalhes no item 52 de `CONTEXTO_ARENA.md` e no §6.3 de `APP_ANDROID_VENDAS.md`.
 
 - **Área técnica da plataforma (2026-11-16, publicada em `a84c388`):** `/plataforma` com financeiro, atrasos, modo demonstração e bloqueio por falta de pagamento, perfil interno `desenvolvedor` e tela `/bloqueio`. **Sem migração e sem DDL:** o bloqueio vive em `nk_empresa.fiscal.bloqueio` (JSONB existente). Nenhum dado de cliente é apagado. Primeiro desenvolvedor: seção 8 abaixo. Não inclui o A4 da venda sem nota (incompleto no `main`; `pdv-62` falha lá). Detalhes no item 45 de `CONTEXTO_ARENA.md`.
 - **Auditoria de Caixa única (2026-11-17, publicada em `8d9cb5f`):** a tela `/caixa` passa a ser a Auditoria de Caixa (histórico, conferência e homologação); o menu e a rota antigos de auditoria viram redirecionamento; abrir/fechar caixa fica só no PDV e a ação `fecharCaixa` foi removida (via única `fecharTurnoCego`). **Sem migração e sem variável nova.** Detalhes e limites no item 47 de `CONTEXTO_ARENA.md`.

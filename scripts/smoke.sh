@@ -278,6 +278,12 @@ else
   MOVENDA=$?
   marca $MOVENDA "venda mobile: mesmo núcleo do web, idFila, troco, fiscal sem SEFAZ, permissões (12 cenários)"
   if [[ $MOVENDA -ne 0 ]]; then tail -40 /tmp/nk-mobile-vendas.log; fi
+
+  echo "→ API mobile Etapa 3 (caixa: abrir, suprimento/sangria, fechamento cego e homologação)"
+  PORTA="$PORTA" node scripts/testar-mobile-caixa.mjs --http > /tmp/nk-mobile-caixa.log 2>&1
+  MOBCX=$?
+  marca $MOBCX "caixa mobile: núcleo do web, valores em texto, DIVERGE, PIN de gerente e gaveta (21 cenários)"
+  if [[ $MOBCX -ne 0 ]]; then tail -40 /tmp/nk-mobile-caixa.log; fi
 fi
 
 echo

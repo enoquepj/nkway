@@ -14,6 +14,7 @@
 import { MENSAGEM_EMPRESA_BLOQUEADA, MENSAGEM_SOMENTE_LEITURA } from "@/lib/plataforma";
 import { rotuloPerfil, temPermissao } from "@/lib/permissoes";
 import { registrarAuditoria } from "@/server/auditoria";
+import { obterEstadoGavetaSessao } from "@/server/caixaCore";
 import type { ContextoMobile } from "@/server/mobileCore";
 import { gravarOperacaoPdv, type ItemPdv, type Pagamento, type ResultadoVenda } from "@/server/pdvCore";
 import { corpo, numero, texto } from "@/server/tenant";
@@ -46,6 +47,16 @@ export async function registrarVendaMobile(c: ContextoMobile, bruto: unknown): P
   }
   const modTxt = texto(input.modelo);
   const modelo: "NFC-e" | "NF-e" | "SAT" = modTxt === "NF-e" || modTxt === "SAT" ? modTxt : "NFC-e";
+
+  // Etapa 3: limite de dinheiro em gaveta decidido no SERVIDOR (o app só mostra o estado).
+  // Reutiliza `obterEstadoGavetaSessao`/`apurarSessaoCaixa`, sem revelar saldo ao app.
+  const pagamentos = Array.isArray(input.pagamentos) ? input.pagamentos : [];
+  if (modo !== "dav" && pagamentos.some((p) => p && String(p.forma ?? "").toLowerCase() === "dinheiro" && numero(p.valor) > 0)) {
+    const gaveta = await obterEstadoGavetaSessao(c.empresaId, c.usuario.id);
+    if (gaveta?.bloquearVendaDinheiro) {
+      return { status: 400, body: { ok: false, erro: "Gaveta bloqueada: limite de dinheiro atingido. Registre uma sangria antes de receber em dinheiro." } };
+    }
+  }
 
   const r = await gravarOperacaoPdv({
     empresaId: c.empresaId,

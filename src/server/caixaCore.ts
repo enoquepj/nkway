@@ -4,9 +4,10 @@
  * `apurarSessaoCaixa` e fechar a sessão dentro de transação com trava de linha.
  * Reutilizado por `src/server/acoes/caixa.ts`, `src/server/dados.ts` e pela bateria de testes.
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { caixaMovimentos, caixaQuebraLogs, caixaSessoes, usuarios, vendas } from "@/db/schema";
+import { texto } from "@/server/tenant";
 import {
   apurarSessaoCaixa,
   calcularConferenciaCaixa,
@@ -204,7 +205,8 @@ export async function fecharSessaoCaixaTransacional(params: {
   usuario: { id: string; nome: string; papel: string };
   valoresInformados: Record<string, unknown>;
   justificativa: string;
-  cego?: { gerenteEmail: string; gerenteSenha: string; origem: "pdv" | "caixa" };
+  /** `mobile` (Etapa 3) usa o mesmo núcleo cego; só muda a trilha de auditoria. */
+  cego?: { gerenteEmail: string; gerenteSenha: string; origem: "pdv" | "caixa" | "mobile" };
 }): Promise<ResultadoFechamentoCaixa> {
   const justificativa = String(params.justificativa ?? "").trim();
   const informados = lerInformados(params.valoresInformados ?? {});
@@ -318,7 +320,7 @@ export async function fecharSessaoCaixaTransacional(params: {
       await registrarAuditoria({
         empresaId: params.empresaId,
         usuario: params.usuario,
-        acao: params.cego.origem === "caixa" ? "caixa.fechar" : "caixa.fechamento_cego",
+        acao: params.cego.origem === "caixa" ? "caixa.fechar" : params.cego.origem === "mobile" ? "caixa.fechamento_cego_mobile" : "caixa.fechamento_cego",
         entidade: "caixa_sessao",
         registroId: sessao.id,
         resumo: exigeHomologacao
@@ -326,6 +328,7 @@ export async function fecharSessaoCaixaTransacional(params: {
           : `Turno #${sessao.numero} encerrado às cegas · sem divergência · cofre ${moeda(recolhido)}`,
         alteracoes: {
           criticidade: exigeHomologacao ? "critica" : "normal", diverge: exigeHomologacao, statusAprovacao: exigeHomologacao ? (divergeAceito ? "pendente" : "homologado") : null,
+          origem: params.cego.origem === "mobile" ? "app_android" : "pdv_web",
           numero: sessao.numero, operador: sessao.operadorNome, esperados: apuracao.esperadosMap,
           informados: conferencia.informados, diferencas: conferencia.diferencas,
           diferencaTotal: conferencia.diferencaTotal, tipoQuebra, somaFalta, somaSobra,
@@ -413,4 +416,227 @@ export async function listarQuebrasPorSessao(empresaId: string, sessaoIds: strin
     });
   }
   return porSessao;
+}
+
+/* ==================================================================================
+ * Etapa 3 mobile — núcleo ÚNICO das operações de caixa.
+ * As server actions web (`src/server/acoes/caixa.ts`) e as rotas `/api/mobile/caixa/*`
+ * chamam estas mesmas funções: validação de operador ativo, fundo de troco, número do
+ * turno, `FOR UPDATE`, saldo insuficiente na sangria, `lerValorDinheiro`, quebra/homologação
+ * e auditoria. A única diferença é `origem`, que só muda o nome da trilha e a marca do app.
+ * Nenhuma regra nova, nenhuma tabela, nenhuma coluna e nenhuma variável de ambiente.
+ * ================================================================================== */
+
+export type UsuarioCaixa = {
+  id: string;
+  nome: string;
+  papel: string;
+  senhaHash?: string | null;
+};
+
+export type OrigemCaixa = "web" | "mobile";
+
+export type ResultadoOperacaoCaixa =
+  | { ok: true; id?: string; numero?: number; aviso?: string; duplicada?: boolean }
+  | { ok: false; erro: string };
+
+/** Marcador da fila offline: mesmo contrato `[fila:id]` das vendas do PDV/app. */
+export const marcaFila = (idFila: string) => `[fila:${idFila}]`;
+export const idFilaValido = (bruto: unknown): string | null => {
+  const s = texto(bruto);
+  return /^[A-Za-z0-9._:-]{1,80}$/.test(s) ? s : null;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const trilha = (base: string, origem: OrigemCaixa) => (origem === "mobile" ? `${base}_mobile` : base);
+const origemAuditoria = (origem: OrigemCaixa) => (origem === "mobile" ? { origem: "app_android" } : {});
+
+/** Abertura de turno: operador SEMPRE entre os usuários ativos da mesma empresa. */
+export async function abrirSessaoCaixa(params: {
+  empresaId: string;
+  usuario: UsuarioCaixa;
+  saldoInicial?: unknown;
+  terminal?: unknown;
+  observacao?: unknown;
+  operadorNome?: unknown;
+  idFila?: string | null;
+  origem?: OrigemCaixa;
+}): Promise<ResultadoOperacaoCaixa> {
+  const { empresaId, usuario } = params;
+  const origem: OrigemCaixa = params.origem ?? "web";
+  const nomeOperadorSelecionado = texto(params.operadorNome);
+  let operadorNome = usuario.nome;
+  if (nomeOperadorSelecionado) {
+    const [usuarioOperador] = await db
+      .select({ nome: usuarios.nome })
+      .from(usuarios)
+      .where(and(eq(usuarios.empresaId, empresaId), eq(usuarios.nome, nomeOperadorSelecionado), eq(usuarios.ativo, true)))
+      .limit(1);
+    if (usuarioOperador) operadorNome = usuarioOperador.nome;
+  }
+
+  const brutoSaldo = params.saldoInicial;
+  const informouSaldo = brutoSaldo !== undefined && brutoSaldo !== null && String(brutoSaldo).trim() !== "";
+  let saldoInicial = informouSaldo ? lerValorDinheiro(brutoSaldo) : 0;
+  if (saldoInicial === null) return { ok: false, erro: "Informe um saldo inicial válido." };
+  // Fundo de troco automático: herda o provisionamento do último turno (ou R$ 100,00 na 1ª abertura).
+  if (!informouSaldo) {
+    const [ultima] = await db
+      .select({ fundoTroco: caixaSessoes.fundoTroco })
+      .from(caixaSessoes)
+      .where(and(eq(caixaSessoes.empresaId, empresaId), eq(caixaSessoes.status, "fechado")))
+      .orderBy(desc(caixaSessoes.fechadoEm))
+      .limit(1);
+    saldoInicial = round2(Number(ultima?.fundoTroco) || FUNDO_TROCO_PADRAO);
+  }
+  if (saldoInicial < 0) return { ok: false, erro: "O saldo inicial de abertura não pode ser negativo." };
+
+  const terminal = (texto(params.terminal) || "CAIXA 1").toUpperCase().slice(0, 40);
+  const marca = params.idFila ? ` ${marcaFila(params.idFila)}` : "";
+  const observacao = `${texto(params.observacao).slice(0, 200)}${marca}`.trim().slice(0, 240);
+
+  if (params.idFila) {
+    const [existente] = await db
+      .select({ id: caixaSessoes.id, numero: caixaSessoes.numero })
+      .from(caixaSessoes)
+      .where(and(eq(caixaSessoes.empresaId, empresaId), eq(caixaSessoes.operadorId, usuario.id), like(caixaSessoes.observacaoAbertura, `%${marcaFila(params.idFila)}%`)))
+      .limit(1);
+    if (existente) return { ok: true, id: existente.id, numero: existente.numero, duplicada: true, aviso: "Abertura já registrada anteriormente pelo app." };
+  }
+
+  const [jaAberto] = await db
+    .select({ id: caixaSessoes.id, numero: caixaSessoes.numero, terminal: caixaSessoes.terminal })
+    .from(caixaSessoes)
+    .where(and(eq(caixaSessoes.empresaId, empresaId), eq(caixaSessoes.operadorId, usuario.id), eq(caixaSessoes.status, "aberto")))
+    .limit(1);
+  if (jaAberto) {
+    return { ok: false, erro: `Você já possui o caixa #${jaAberto.numero} (${jaAberto.terminal}) aberto. Feche-o antes de abrir uma nova sessão.` };
+  }
+
+  const [ult] = await db.select({ n: sql<string | null>`max(${caixaSessoes.numero})` }).from(caixaSessoes).where(eq(caixaSessoes.empresaId, empresaId));
+  const proximoNumero = Number(ult?.n ?? 0) + 1;
+
+  let criada: { id: string; numero: number } | undefined;
+  try {
+    const [nova] = await db
+      .insert(caixaSessoes)
+      .values({
+        empresaId, numero: proximoNumero, terminal, operadorId: usuario.id, operadorNome,
+        status: "aberto", saldoInicial, fundoTroco: FUNDO_TROCO_PADRAO,
+        observacaoAbertura: observacao, abertoEm: new Date(),
+      })
+      .returning({ id: caixaSessoes.id, numero: caixaSessoes.numero });
+    criada = nova;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("nk_caixa_sessao_operador_aberto_uidx")) return { ok: false, erro: "Já existe uma sessão de caixa aberta para este operador." };
+    throw err;
+  }
+
+  await registrarAuditoria({
+    empresaId, usuario, acao: trilha("caixa.abrir", origem), entidade: "caixa_sessao", registroId: criada.id,
+    resumo: `Caixa #${criada.numero} (${terminal}) aberto por ${usuario.nome} com saldo inicial de ${moeda(saldoInicial)}`,
+    alteracoes: { numero: criada.numero, terminal, saldoInicial, fundoTroco: FUNDO_TROCO_PADRAO, observacao, ...origemAuditoria(origem) },
+  });
+  return { ok: true, id: criada.id, numero: criada.numero, aviso: `Caixa #${criada.numero} (${terminal}) aberto com fundo de troco de ${moeda(saldoInicial)}.` };
+}
+
+/** Suprimento/sangria: mesma transação com `FOR UPDATE` e mesmo limite de saldo da sangria. */
+export async function movimentarSessaoCaixa(params: {
+  empresaId: string;
+  usuario: UsuarioCaixa;
+  sessaoId?: unknown;
+  tipo?: unknown;
+  forma?: unknown;
+  valor?: unknown;
+  motivo?: unknown;
+  idFila?: string | null;
+  origem?: OrigemCaixa;
+}): Promise<ResultadoOperacaoCaixa> {
+  const { empresaId, usuario } = params;
+  const origem: OrigemCaixa = params.origem ?? "web";
+  const tipo = texto(params.tipo).toLowerCase();
+  if (tipo !== "suprimento" && tipo !== "sangria") return { ok: false, erro: "Tipo de movimentação inválido. Escolha suprimento ou sangria." };
+  const forma = texto(params.forma) || "dinheiro";
+  if (!FORMAS_PAGAMENTO.some((f) => f.id === forma)) return { ok: false, erro: "Forma de pagamento inválida para movimentação de caixa." };
+  const valor = lerValorDinheiro(params.valor);
+  if (valor === null || !(valor > 0) || valor > 9_999_999_999.99) return { ok: false, erro: "Informe um valor válido maior que zero." };
+  const motivoBase = texto(params.motivo);
+  if (motivoBase.length < 3) return { ok: false, erro: "Informe o motivo da movimentação (mín. 3 caracteres)." };
+  const marca = params.idFila ? ` ${marcaFila(params.idFila)}` : "";
+  const motivo = `${motivoBase}${marca}`.trim();
+  const sessaoId = texto(params.sessaoId);
+  if (sessaoId && !UUID.test(sessaoId)) return { ok: false, erro: "Informe uma sessão de caixa válida." };
+
+  return db.transaction(async (tx) => {
+    const condicao = sessaoId
+      ? and(eq(caixaSessoes.id, sessaoId), eq(caixaSessoes.empresaId, empresaId))
+      : and(eq(caixaSessoes.empresaId, empresaId), eq(caixaSessoes.operadorId, usuario.id), eq(caixaSessoes.status, "aberto"));
+    const [sessao] = await tx.select().from(caixaSessoes).where(condicao).limit(1).for("update");
+    if (!sessao) return { ok: false as const, erro: "Caixa fechado: nenhuma sessão aberta encontrada para registrar a movimentação." };
+    if (sessao.status !== "aberto") return { ok: false as const, erro: "Caixa fechado: não é permitido registrar suprimento ou sangria em sessão encerrada." };
+    if (sessao.operadorId !== usuario.id && !temPermissao(usuario.papel, "caixa.relatorio_todos")) return { ok: false as const, erro: "Você só pode movimentar a sua própria sessão de caixa." };
+    if (params.idFila) {
+      const [repetido] = await tx
+        .select({ id: caixaMovimentos.id })
+        .from(caixaMovimentos)
+        .where(and(eq(caixaMovimentos.empresaId, empresaId), eq(caixaMovimentos.sessaoId, sessao.id), like(caixaMovimentos.motivo, `%${marcaFila(params.idFila)}%`)))
+        .limit(1);
+      if (repetido) return { ok: true as const, id: repetido.id, numero: sessao.numero, duplicada: true, aviso: "Movimentação já registrada anteriormente pelo app." };
+    }
+    if (tipo === "sangria") {
+      const apuracao = await apurarSessaoNoBanco(empresaId, sessao, tx);
+      const disponivel = round2(apuracao.esperadosMap[forma] ?? 0);
+      if (valor > disponivel + 0.01) return { ok: false as const, erro: `Saldo insuficiente em ${forma} para sangria.` };
+    }
+    const [mov] = await tx
+      .insert(caixaMovimentos)
+      .values({ empresaId, sessaoId: sessao.id, tipo, forma, valor, motivo, usuarioId: usuario.id, usuarioNome: usuario.nome })
+      .returning({ id: caixaMovimentos.id });
+    await registrarAuditoria({
+      empresaId, usuario, acao: trilha(`caixa.${tipo}`, origem), entidade: "caixa_sessao", registroId: sessao.id,
+      resumo: `${tipo === "suprimento" ? "Suprimento" : "Sangria"} de ${moeda(valor)} (${forma}) no Caixa #${sessao.numero}: ${motivo}`,
+      alteracoes: { movimentoId: mov.id, tipo, forma, valor, motivo, sessaoNumero: sessao.numero, ...origemAuditoria(origem) },
+    }, tx);
+    return { ok: true as const, id: mov.id, numero: sessao.numero, aviso: `${tipo === "suprimento" ? "Suprimento" : "Sangria"} de ${moeda(valor)} registrado no Caixa #${sessao.numero}.` };
+  });
+}
+
+/** Homologação de quebra: exige o PIN/senha do PRÓPRIO usuário com `caixa.homologar`. */
+export async function homologarQuebra(params: {
+  empresaId: string;
+  usuario: UsuarioCaixa;
+  quebraId?: unknown;
+  senha?: unknown;
+  origem?: OrigemCaixa;
+}): Promise<ResultadoOperacaoCaixa> {
+  const { empresaId, usuario } = params;
+  const origem: OrigemCaixa = params.origem ?? "web";
+  const quebraId = texto(params.quebraId);
+  if (!quebraId) return { ok: false, erro: "Informe o registro de quebra." };
+  if (!confereSenha(String(params.senha ?? ""), String(usuario.senhaHash ?? ""))) return { ok: false, erro: "PIN/senha do gerente inválido." };
+
+  const [log] = await db
+    .select()
+    .from(caixaQuebraLogs)
+    .where(and(eq(caixaQuebraLogs.id, quebraId), eq(caixaQuebraLogs.empresaId, empresaId)))
+    .limit(1);
+  if (!log) return { ok: false, erro: "Registro de quebra não encontrado." };
+  if (log.homologadoPorUsuarioId) return { ok: false, erro: "Esta quebra já foi homologada." };
+
+  await db
+    .update(caixaQuebraLogs)
+    .set({ homologadoPorUsuarioId: usuario.id, homologadoEm: new Date() })
+    .where(and(eq(caixaQuebraLogs.id, quebraId), eq(caixaQuebraLogs.empresaId, empresaId)));
+  await db
+    .update(caixaSessoes)
+    .set({ statusAprovacao: "homologado", homologadoPorUsuarioId: usuario.id })
+    .where(and(eq(caixaSessoes.id, log.sessaoId), eq(caixaSessoes.empresaId, empresaId)));
+
+  await registrarAuditoria({
+    empresaId, usuario, acao: trilha("caixa.homologar_quebra", origem), entidade: "caixa_quebra_log", registroId: quebraId,
+    resumo: `Quebra ${log.tipo} de ${moeda(Number(log.valorDiferenca))} homologada pelo gerente ${usuario.nome}`,
+    alteracoes: { sessaoId: log.sessaoId, tipo: log.tipo, valorDiferenca: Number(log.valorDiferenca), ...origemAuditoria(origem) },
+  });
+  return { ok: true, id: quebraId, aviso: "Quebra homologada com sucesso." };
 }

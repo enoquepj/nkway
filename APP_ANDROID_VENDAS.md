@@ -1,9 +1,9 @@
 # APP ANDROID DE VENDAS — NKWAY (estudo de mercado + arquitetura)
 
-> **Status: ETAPAS 1 e 2 PUBLICADAS e implantadas (2026-11-17, `main` `7e8c148`) — fundação somente leitura + vendas pelo app. Etapa 3 (caixa) é a próxima.**
-> Etapa 1 = token, núcleo de leitura, 3 rotas, suíte 17. Etapa 2 = venda mobile reutilizando o núcleo do PDV web, extraído para `src/server/pdvCore.ts` (padrão `caixaCore`; lógica inalterada, provada por smoke + ações).
+> **Status: ETAPAS 1 e 2 PUBLICADAS e implantadas (2026-11-17, `main` `7e8c148`); ETAPA 3 (CAIXA) implementada localmente sobre a mesma base, aguardando publicação. Próxima: Etapa 4 (app em repo separado).**
+> Etapa 1 = token, núcleo de leitura, 3 rotas, suíte 17. Etapa 2 = venda mobile reutilizando o núcleo do PDV web, extraído para `src/server/pdvCore.ts` (padrão `caixaCore`; lógica inalterada, provada por smoke + ações). Etapa 3 = caixa mobile reutilizando `src/server/caixaCore.ts` + `src/lib/caixa.ts`, com as operações de abertura/movimentação/homologação extraídas das actions web para o mesmo núcleo; suíte 21 cenários.
 > Base: `main` `7e8c148` (etapas 49 A4 + 50 mobile leitura + 51 mobile vendas publicadas). Produção: https://nkway.vercel.app no mesmo SHA (health ok).
-> Validação: typegen, tsc, build, `build_and_start`, mobile API 17/17, mobile vendas 12/12, smoke 64/64, diagnóstico 240/240, ações 172/0.
+> Validação local da Etapa 3: typegen, tsc, build, `build_and_start`, mobile API 17/17, mobile vendas 12/12, mobile caixa 21/21, smoke 65/65, diagnóstico 240/240, ações 172/0. Sem schema, migração, RLS, segredo, `package.json` ou infraestrutura.
 > Sem mudança de infraestrutura, banco, schema, RLS, segredo ou `package.json`. Cada etapa: "uma tarefa por vez" + validação obrigatória completa (seção 1 de `CONTEXTO_ARENA.md`).
 
 ---
@@ -159,9 +159,21 @@ App Android (Kotlin / React Native)
 
 **Validação:** typegen, tsc, build, `build_and_start`, vendas mobile 12/12, smoke 64/64 (com as duas suítes mobile), diagnóstico 240/240, ações 172/0 — a extração do núcleo não regrediu o PDV web. Sem schema novo.
 
-### 6.3 ETAPA 3 — Caixa no app
+### 6.3 ETAPA 3 — Caixa no app ✔ FEITA localmente sobre `7e8c148` (publicação pendente)
 
-Abrir (operador entre usuários ativos), suprimento/sangria e **fechamento cego** (`fecharTurnoCego`): esperados só no servidor, app envia valores contados como texto (`lerValorDinheiro`), justificativa e PIN de gerente quando exigido; divergência vira DIVERGE pendente de homologação. Limite de gaveta respeitado. Reutiliza `caixaCore`. Suíte própria.
+**Arquivos:** `src/server/mobileCaixa.ts` (autorização + envelope HTTP), 5 rotas novas em `src/app/api/mobile/caixa/{abrir,movimentar,fechar,homologar,estado}/route.ts`, `scripts/testar-mobile-caixa.mjs` (21 cenários com HTTP real) e `scripts/smoke.sh` (suíte integrada). **Reaproveitamento:** `src/server/caixaCore.ts` ganhou `abrirSessaoCaixa()`, `movimentarSessaoCaixa()` e `homologarQuebra()` — a MESMA lógica que estava em `src/server/acoes/caixa.ts`, que agora só resolve tenant/permissão pelo cookie, chama o núcleo e revalida as telas. `fecharSessaoCaixaTransacional()` aceita `origem: "mobile"` (só muda a trilha de auditoria). Valores em dinheiro usam `lerValorDinheiro()` de `src/lib/caixa.ts` (aceita `"1.500,50"` e `"150.50"`).
+
+| Rota | Permissão | O que faz |
+|---|---|---|
+| `POST /api/mobile/caixa/abrir` | `caixa.abrir` | Abre turno; `operadorNome` validado entre usuários **ativos da empresa**; fundo de troco herdado do último turno; `idFila` opcional |
+| `POST /api/mobile/caixa/movimentar` | `caixa.movimentar` | Suprimento/sangria na mesma transação `FOR UPDATE` do web, com saldo insuficiente recusado; `idFila` opcional |
+| `POST /api/mobile/caixa/fechar` | `caixa.fechar` | **Fechamento cego**: `valoresInformados` como texto por forma, justificativa e `gerenteEmail`+`gerenteSenha` opcionais; `sessaoId` ausente resolve a sessão aberta do operador; `idFila` opcional |
+| `POST /api/mobile/caixa/homologar` | `caixa.homologar` | Homologa quebra DIVERGE pendente com o PIN do **próprio** usuário do token (`confereSenha`) |
+| `GET /api/mobile/caixa/estado` | leitura | Sessão aberta (sem esperados), usuários ativos, formas para contagem, limite lógico da gaveta e quebras pendentes só para quem pode homologar |
+
+**Segurança (blind balance):** esperados, apuração, conferência, saldo em espécie e diferenças **nunca** descem ao app antes nem depois do fechamento; a resposta traz só `diverge` e `pendenteHomologacao`. Divergência sem gerente → turno **DIVERGE** com `status_aprovacao = pendente` e log de quebra; com PIN válido → homologado na hora. Bloqueio total e somente leitura recusam escrita (403); tenant sempre do token bearer; auditoria com `origem: app_android` (`caixa.*_mobile`, `caixa.fechamento_cego_mobile`). **Limite de gaveta:** `estado` devolve `estadoGaveta`/`bloquearVendaDinheiro` (R$ 800 / bloqueio em 120%) e `src/server/mobileVendas.ts` recusa, no servidor, venda em dinheiro quando a gaveta está bloqueada — o app nunca decide isso sozinho.
+
+**Sem schema, tabela, coluna, migração, RLS, variável, segredo, `package.json` ou mudança de Vercel/Supabase.** As ações web (`abrirCaixa`, `registrarMovimentoCaixa`, `homologarQuebraCaixa`, `fecharTurnoCego`) seguem com as mesmas assinaturas e mensagens.
 
 ### 6.4 ETAPA 4 — App Android (React Native/Expo) em repo separado
 
@@ -201,8 +213,8 @@ Resumo do turno, situação do caixa e sugestão de reposição. **Relatórios g
 
 ## 9. A sua parte a executar
 
-### Agora — Etapas 1 e 2 já publicadas (`7e8c148`); a próxima é a Etapa 3 (caixa)
-1. **GitHub Desktop:** as etapas 49–51 já estão no main e em produção. Para seguir, publique só os documentos atualizados (e, se quiser, os utilitários `scripts/APLICAR_PACOTE.cmd` / `scripts/aplicar-pacote-mobile.mjs`) → **Commit to main** → **Push origin**. Depois confira `/api/health` e `/api/versao`.
+### Agora — Etapa 3 (caixa) pronta para publicar sobre `7e8c148`
+1. **GitHub Desktop:** as etapas 49–51 já estão no main e em produção. Marque **somente os arquivos da Etapa 3** (código, 5 rotas, suíte, `smoke.sh` e os documentos atualizados), deixando `package.json`/lock/.env desmarcados → **Commit to main** → **Push origin**. Depois confira `/api/health` e `/api/versao`.
 2. **Conferir o deploy:** aguardar a Vercel e abrir `https://nkway.vercel.app/api/health` (deve seguir `{"ok":true}`) e `/api/versao` (deve mostrar o SHA do **novo** commit).
 3. **(Opcional, somente leitura) Testar a API em produção** com o login demo, no prompt de comando:
    - `curl -s -X POST https://nkway.vercel.app/api/mobile/entrar -H "content-type: application/json" -d "{\"email\":\"demo@nkway.com.br\",\"senha\":\"nkway123\"}"` → devolve um `token`.
@@ -210,7 +222,8 @@ Resumo do turno, situação do caixa e sugestão de reposição. **Relatórios g
    - Não compartilhar o token: ele dá acesso à empresa.
 
 ### Para as próximas etapas (quando autorizar)
-- **Etapa 3 (caixa):** abrir/movimentar/fechar caixa pelo app (fechamento cego), só código no web; a sua parte é publicar pelos 3 cliques e conferir o SHA.
+- **Etapa 3 (caixa):** FEITA no web (rotas, núcleo, suíte e documentos); falta só publicar pelos 3 cliques e conferir o SHA. O ciclo “abrir caixa → vender sem nota → fechar às cegas → homologar quebra” fica completo no app.
+- **Etapa 4 (app):** criar o repo separado `nkway-app` (React Native/Expo) consumindo estas rotas; relatórios pesados continuam no web.
 - **Etapa 4 (app):** criar uma conta no **Google Play Console** (taxa única de US$ 25) e informar 1–2 aparelhos Android de teste (e, se tiver, um mini PDV tipo Elgin M10).
 - **Etapa 5 (impressão):** providenciar uma **impressora térmica Bluetooth 80 mm** (ESC/POS) para homologar a lista de hardware.
 - **Etapa 6 (pagamento):** escolher a **adquirente** (SumUp, PagBank/PagSeguro, Mercado Pago ou Stone/Ton) e ter uma conta/maquininha dela para o redirecionamento.
