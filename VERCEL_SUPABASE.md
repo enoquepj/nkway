@@ -1,10 +1,10 @@
 # NKWAY — estado oficial Vercel + Supabase
 
-**Base desta retomada:** `main` `a84c388` (`Gestao_assinante`, 2026-11-17; conferido em 2026-11-17)  
+**Base desta retomada:** `main` `8d9cb5f` (`Auditoria caixa`, 2026-11-17; conferido em 2026-11-17)  
 **Produção:** https://nkway.vercel.app  
-**Produção reconferida em 2026-11-17 (leitura):** `GET /api/health` → HTTP 200 `{"ok":true}`; `GET /api/versao` → HTTP 200 `{"identificado":true,"commit":"a84c3882bceb256b89418c432070d6810e47dfd3","commitCurto":"a84c388","ambiente":"production","origem":"vercel"}`
+**Produção reconferida em 2026-11-17 (leitura):** `GET /api/health` → HTTP 200 `{"ok":true}`; `GET /api/versao` → HTTP 200 `{"identificado":true,"commit":"8d9cb5f47719c026dc3d288d0ea0f60f404911e3","commitCurto":"8d9cb5f","ambiente":"production","origem":"vercel"}`
 
-O `main` `a84c388` contém a área técnica `/plataforma` e a gestão de assinantes (etapas A, B e C, com contrato assinado digitalmente cifrado, perfis `suporte`/`financeiro` e bloqueio por estágios), além de tudo da base anterior (`a16fe24`, impressão, DAV, login sem SQL e logout por `/api/sair`). O baseline passou em prévia e banco **locais**: typegen, tsc, build, `build_and_start`, smoke 60/61 (a única falha é o `pdv-62` do A4 da venda sem nota, que já falha no `main` e derruba também a linha do motor de caixa por embutir o diagnóstico), diagnóstico 238/239 (`cx-24..26` e `plat-1..5` ok), suíte da auditoria de caixa 18 cenários (com HTTP real), fechamento cego 57, gestão de assinantes 62, plataforma 28 e ações 172/0. Não houve teste autenticado em produção; o aceite contábil/SEFAZ continua pendente. Nenhuma alteração de Vercel, Supabase, conexão ou segredos.
+O `main` `8d9cb5f` contém a Auditoria de Caixa única em `/caixa`, a área técnica `/plataforma` e a gestão de assinantes (etapas A, B e C), além de tudo da base anterior (`a16fe24`, impressão, DAV, login sem SQL e logout por `/api/sair`). O baseline passou em prévia e banco **locais**: typegen, tsc, build, `build_and_start`, smoke 61/62 (a única falha é o `pdv-62` do A4 da venda sem nota, que já falha no `main` e derruba também a linha do motor de caixa por embutir o diagnóstico), diagnóstico 239/240 (`amb-7`, `cx-25` e `cx-26` ok), suíte menu × configurações 13 cenários (com HTTP real por perfil), auditoria de caixa 18, fechamento cego 57, ações 172/0. Não houve teste autenticado em produção; o aceite contábil/SEFAZ continua pendente. Nenhuma alteração de Vercel, Supabase, conexão ou segredos.
 
 ## 1. Estado pronto — não refazer
 
@@ -78,7 +78,7 @@ Antes de investigar qualquer problema de infraestrutura:
 
 1. Abrir `https://nkway.vercel.app/api/health`.
 2. Esperado: HTTP 200 e `{"ok":true}` com `X-NKWAY-Commit` e `X-NKWAY-Ambiente`.
-3. Abrir `/api/versao` e comparar o SHA completo com o commit publicado (em 2026-11-17: `a84c3882bceb256b89418c432070d6810e47dfd3`, `production`). O JSON do health permanece igual. API ausente ou commit não identificado não são falhas da conexão.
+3. Abrir `/api/versao` e comparar o SHA completo com o commit publicado (em 2026-11-17: `8d9cb5f47719c026dc3d288d0ea0f60f404911e3`, `production`). O JSON do health permanece igual. API ausente ou commit não identificado não são falhas da conexão.
 4. Abrir `/login` e confirmar acesso; em `/prontidao`, usar **Conferir publicação** com o SHA completo. A conferência checa primeiro o health e não homologa regras fiscais nem substitui o teste das rotas autenticadas.
 5. Só se health falhar: olhar Vercel Runtime Logs, sem refazer projeto/banco.
 
@@ -87,7 +87,8 @@ Login demo (enquanto seed estiver ativo): `demo@nkway.com.br` / `nkway123`.
 ## 6. Próximos trabalhos
 
 - **Área técnica da plataforma (2026-11-16, publicada em `a84c388`):** `/plataforma` com financeiro, atrasos, modo demonstração e bloqueio por falta de pagamento, perfil interno `desenvolvedor` e tela `/bloqueio`. **Sem migração e sem DDL:** o bloqueio vive em `nk_empresa.fiscal.bloqueio` (JSONB existente). Nenhum dado de cliente é apagado. Primeiro desenvolvedor: seção 8 abaixo. Não inclui o A4 da venda sem nota (incompleto no `main`; `pdv-62` falha lá). Detalhes no item 45 de `CONTEXTO_ARENA.md`.
-- **Auditoria de Caixa única (2026-11-17, local sobre `a84c388`, ainda não publicada):** a tela `/caixa` passa a ser a Auditoria de Caixa (histórico, conferência e homologação); o menu e a rota antigos de auditoria viram redirecionamento; abrir/fechar caixa fica só no PDV e a ação `fecharCaixa` foi removida (via única `fecharTurnoCego`). **Sem migração e sem variável nova.** Detalhes e limites no item 47 de `CONTEXTO_ARENA.md`.
+- **Auditoria de Caixa única (2026-11-17, publicada em `8d9cb5f`):** a tela `/caixa` passa a ser a Auditoria de Caixa (histórico, conferência e homologação); o menu e a rota antigos de auditoria viram redirecionamento; abrir/fechar caixa fica só no PDV e a ação `fecharCaixa` foi removida (via única `fecharTurnoCego`). **Sem migração e sem variável nova.** Detalhes e limites no item 47 de `CONTEXTO_ARENA.md`.
+- **Menu lateral × Configurações (2026-11-17, local sobre `8d9cb5f`, ainda não publicado):** “Assinatura e plano” e “Tributação de produtos” saem do menu lateral e ficam só em Configurações (aba Assinatura; aba Fiscal e certificado). O selo do plano e o aviso de teste abrem `/config?aba=plano`. As rotas antigas continuam. **Sem migração e sem variável nova.** Efeito: para operador e vendedor o grupo Financeiro deixa de aparecer. Detalhes no item 48 de `CONTEXTO_ARENA.md`.
 - **Lock do Next (2026-11-09):** o `main` `6e64928` pede `next ^16.4.5` no manifesto, mas o `package-lock.json` publicado ainda resolve 16.2.6 (`npm ci` falha por dessincronia). Este pacote sincroniza o lock e alinha `eslint-config-next`/`postcss`. Sem mudança de variáveis, Vercel ou Supabase.
 
 - **Consolidação a16fe24 (2026-11-12):** o `main` atual já contém as etapas 1 (NCM, `8186ae1`), 2 (CEST) e 3 (perfil no cadastro, ambas em `bf2931d`), seletores/CFOP, DIVERGE, menu, estoque, PDV offline e carga das tabelas. Produção comprovada no mesmo commit via `/api/health` + `/api/versao`. Baseline local verde (smoke 55/55, diagnóstico 228/228, ações 210/0). Próxima tarefa é a etapa 4 geral (aceite contábil + homologação SEFAZ/provedor + chaves live); não reabrir etapas sem falha comprovada.

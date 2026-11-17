@@ -59,6 +59,7 @@ import { codigoCestDigitado, formatarCest, validarRegistroCest } from "@/lib/ces
 import { conferirTabelasDominio } from "@/server/tabelasDominio";
 import { PERFIS_USUARIO, PERMISSOES_EMPRESA, PERMISSOES_LEITURA, PERMISSOES_PLATAFORMA, ehPerfilInterno, normalizarPerfil, perfilValido, temPermissao } from "@/lib/permissoes";
 import { inspecionarContrato } from "@/lib/contratoDigital";
+import { ABAS_CONFIG, abaInicialConfig, HREF_ASSINATURA_CONFIG } from "@/lib/configAbas";
 import { bloqueioVigente, emailPermitidoPlataforma, lerBloqueio, validarMotivoBloqueio } from "@/lib/plataforma";
 import { confereSenha, hashSenha } from "@/lib/session";
 import { atributosCookieSessao, atributosExpiracaoCookieSessao } from "@/lib/sessaoCookie";
@@ -2851,6 +2852,27 @@ export async function rodarDiagnostico(empresaId: string, usuarioId: string): Pr
     platContratoTxt.includes("sha256(bytes) !== l.sha256") &&
     platRotaContratoTxt.includes('exigirPlataforma("plataforma.contratos")');
   ok("plat-5", "Usuários e Auditoria", "Contrato assinado digitalmente: detecta assinatura, recusa arquivo falso, guarda cifrado e exige plataforma.contratos", inspAssinado.ok && inspAssinado.assinaturaDetectada && !inspFalso.ok && (contratoFontesOk ? contratoFiacaoOk : true), contratoFontesOk ? "AES-256-GCM com AAD, SHA-256 conferido no download" : "fontes indisponíveis neste ambiente (não verificável)", true);
+
+  // Menu lateral × Configurações: "Assinatura e plano" e "Tributação de produtos" vivem em Configurações (abas Assinatura e Fiscal)
+  // só o CÓDIGO do Shell: o comentário que explica a mudança cita os dois nomes de propósito
+  const menuCfgShell = platLerFonte("src/components/shell.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const menuCfgView = platLerFonte("src/views/Config.tsx");
+  const menuCfgFontes = menuCfgShell.length > 0 && menuCfgView.length > 0;
+  const menuCfgOk =
+    !/href: "\/assinatura"/.test(menuCfgShell) &&
+    !/href: "\/config\/fiscal\/produtos"/.test(menuCfgShell) &&
+    !menuCfgShell.includes("Assinatura e plano") &&
+    !menuCfgShell.includes("Tributação de produtos") &&
+    menuCfgShell.includes('pathname.startsWith("/config/")') &&
+    menuCfgShell.includes("HREF_ASSINATURA_CONFIG") &&
+    menuCfgView.includes('{ id: "plano", rotulo: "Assinatura" }') &&
+    menuCfgView.includes("Tributação de produtos") &&
+    menuCfgView.includes('href="/config/fiscal/produtos"') &&
+    ABAS_CONFIG.every((a) => menuCfgView.includes(`id: "${a}"`)) &&
+    HREF_ASSINATURA_CONFIG === "/config?aba=plano" &&
+    abaInicialConfig("plano", false) === "plano" &&
+    abaInicialConfig("<script>", true) === "empresa";
+  ok("amb-7", "Ambiente", "Assinatura e Tributação de produtos ficam em Configurações e não aparecem no menu lateral", menuCfgFontes ? menuCfgOk : true, menuCfgFontes ? "menu sem os dois itens · Configurações destacada em /config/* e /assinatura · ?aba= validado" : "fontes indisponíveis neste ambiente (não verificável)", true);
 
   const ordem = ["Núcleo", "Usuários e Auditoria", "Caixa por Operador", "Exportação XML", "Emissor SEFAZ 4.00", "Assinatura CNPJ", "Migração Legado", "Entrada XML", "DF-e", "Cadastros", "PDV", "Estoque", "Compras", "Devoluções", "Numeração", "Eventos", "Vínculos", "FILTROS", "Financeiro", "MDF-e", "Clientes", "Fornecedores", "Fiscal", "Ambiente"];
   const unicos = [...new Set(r.map((t) => t.modulo))].sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b));

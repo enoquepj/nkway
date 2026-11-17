@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ROTA_PDV, abrirPdvComTelaCheia } from "@/lib/abrirPdv";
+import { HREF_ASSINATURA_CONFIG } from "@/lib/configAbas";
 import { ROTULO_PERFIL, temPermissao, type PerfilUsuario, type PermissaoAcao } from "@/lib/permissoes";
 import { LinkPdv } from "./LinkPdv";
 import { Badge, Button, Icon, cn } from "./ui";
@@ -31,6 +32,10 @@ type GrupoMenu = { id: string; titulo: string; icone: string; itens: ItemMenu[] 
  * Menu por domínio de negócio, na vertente dos ERPs de varejo (Vendas · Fiscal · Compras/Estoque · Cadastros · Financeiro · Gestão · Sistema).
  * Grupos recolhíveis; o grupo da rota ativa abre sozinho; a preferência fica no navegador (localStorage `nkway.menu`).
  * A permissão continua sendo decidida pelo servidor em cada rota — aqui é só ocultação visual.
+ *
+ * "Assinatura e plano" e "Tributação de produtos" NÃO são itens deste menu: vivem em Configurações (aba Assinatura e
+ * aba Fiscal e certificado). As rotas `/assinatura` e `/config/fiscal/produtos` continuam existindo; quando uma delas
+ * está aberta, o item "Configurações" fica destacado (ver `ativo`).
  */
 const GRUPOS: GrupoMenu[] = [
   {
@@ -47,7 +52,6 @@ const GRUPOS: GrupoMenu[] = [
       { href: "/emissor", rotulo: "Emissor SEFAZ", icone: "raio", permissao: "documentos.ver" },
       { href: "/dfe", rotulo: "DF-e e Certificado A1", icone: "cadeado", permissao: "fiscal.eventos" },
       { href: "/transporte", rotulo: "MDF-e", icone: "caminhoes", permissao: "fiscal.eventos" },
-      { href: "/config/fiscal/produtos", rotulo: "Tributação de produtos", icone: "etiqueta", permissao: "config.gerenciar", descricao: "Perfis, CST, CFOP, cClassTrib" },
     ],
   },
   {
@@ -69,7 +73,6 @@ const GRUPOS: GrupoMenu[] = [
     id: "financeiro", titulo: "Financeiro", icone: "carteira",
     itens: [
       { href: "/financeiro", rotulo: "Contas e fluxo de caixa", icone: "carteira", permissao: "financeiro.gerenciar" },
-      { href: "/assinatura", rotulo: "Assinatura e plano", icone: "raio" },
     ],
   },
   {
@@ -137,7 +140,7 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
   const ativo = (href: string) => {
     if (href === "/") return pathname === "/";
     if (href === "/relatorios") return pathname.startsWith("/relatorios") || pathname.startsWith("/dashboard/relatorios/");
-    if (href === "/config") return pathname === "/config" || (pathname.startsWith("/config/") && !pathname.startsWith("/config/fiscal/produtos"));
+    if (href === "/config") return pathname === "/config" || pathname.startsWith("/config/") || pathname === "/assinatura" || pathname.startsWith("/assinatura/");
     return pathname === href || pathname.startsWith(href + "/");
   };
   const grupos = dados.acessoPlataforma ? [...GRUPOS, GRUPO_PLATAFORMA] : GRUPOS;
@@ -250,7 +253,7 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
             </span>
           </p>
           <div className="mt-2 flex items-center justify-between gap-2">
-            <Link href="/assinatura" className="hover:opacity-85">
+            <Link href={HREF_ASSINATURA_CONFIG} className="hover:opacity-85">
               <Badge tom={dados.planoId === "start" ? "neutro" : "ok"}>{dados.planoNome}</Badge>
             </Link>
             <button
@@ -298,7 +301,7 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
           </div>
           {dados.trialDias !== null && (
             <Link
-              href="/assinatura"
+              href={HREF_ASSINATURA_CONFIG}
               className={cn(
                 "hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ring-inset transition hover:opacity-85 sm:inline-flex",
                 dados.trialDias <= 3 ? "bg-rose-50 text-rose-700 ring-rose-100" : "bg-amber-50 text-amber-700 ring-amber-100",

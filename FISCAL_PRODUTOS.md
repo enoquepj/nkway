@@ -18,6 +18,8 @@ O projeto já possui campos de alíquota IBS/CBS e cálculos estimados. Na prév
 
 A rota `/config/fiscal/produtos` reúne **Produtos**, **Perfis fiscais** e **Códigos da empresa**. O acesso e as ações exigem `config.gerenciar`, com `empresa_id` derivado da sessão no servidor. A tela também é acessível pelas Configurações fiscais e pelo cadastro de produtos.
 
+**Como chegar na tela (desde 2026-11-17):** não há mais item “Tributação de produtos” no menu lateral. O caminho é **Configurações → aba Fiscal e certificado → cartão “Tributação de produtos” → Abrir parametrização fiscal** (cartão visível só com `config.gerenciar`). A rota `/config/fiscal/produtos` continua a mesma, e o cadastro de Produtos mantém o atalho “Parametrizar impostos” em cada produto. Quando a tela está aberta, o item Configurações fica destacado no menu.
+
 - Códigos próprios de CFOP, NCM, CEST, CST ICMS, CSOSN, CST PIS/COFINS/IPI, CST IBS/CBS e cClassTrib podem ser cadastrados, editados, desativados e reativados. A descrição é local à empresa; **não é uma cópia oficial nem consulta automática da tabela vigente**.
 - Perfis são modelos por regime (`todos`, MEI, Simples, Simples com excesso, Lucro Presumido e Lucro Real). Aplicar é uma cópia explícita no formulário do produto; campos vazios não apagam os existentes. Editar ou desativar um perfil não altera produtos automaticamente.
 - A ficha do produto permite origem, NCM, CEST, CFOP padrão/interestadual, CST ou CSOSN, benefício fiscal, PIS/COFINS/IPI, ICMS-ST/FCP e IBS/CBS. Alíquotas aceitam de 0 a 100% com até duas casas, conforme precisão atual de `nk_produto`.

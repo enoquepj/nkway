@@ -260,6 +260,12 @@ else
   AUDCX=$?
   marca $AUDCX "auditoria de caixa: tela única, homologação, escopo por perfil, menu e redirecionamento (18 cenários)"
   if [[ $AUDCX -ne 0 ]]; then tail -40 /tmp/nk-auditoria-caixa.log; fi
+
+  echo "→ menu lateral × Configurações (Assinatura e Tributação de produtos fora do menu, dentro de Configurações)"
+  PORTA="$PORTA" node scripts/testar-menu-config.mjs --http > /tmp/nk-menu-config.log 2>&1
+  MENUCFG=$?
+  marca $MENUCFG "menu lateral sem Assinatura/Tributação; ambos em Configurações, por perfil (13 cenários)"
+  if [[ $MENUCFG -ne 0 ]]; then tail -40 /tmp/nk-menu-config.log; fi
 fi
 
 echo

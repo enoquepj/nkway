@@ -11,9 +11,11 @@ import { listarContas, listarEntradas, listarProdutos, listarVendas, obterConfig
 
 export const dynamic = "force-dynamic";
 
-export default async function ConfigPage() {
+export default async function ConfigPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const c = await contexto();
   if (!c) redirect("/login");
+  // `?aba=plano` abre direto a aba Assinatura (selo do plano e aviso de teste do menu); valor inválido é ignorado na view
+  const { aba } = await searchParams;
   const [equipe, produtos, vendas, contas, entradas, resumo, assinatura, pdv] = await Promise.all([
     db.select({ id: usuarios.id, nome: usuarios.nome, email: usuarios.email, papel: usuarios.papel, ativo: usuarios.ativo }).from(usuarios).where(eq(usuarios.empresaId, c.empresaId)),
     listarProdutos(c.empresaId),
@@ -27,6 +29,7 @@ export default async function ConfigPage() {
   const fiscal = (c.empresa.fiscal ?? {}) as Record<string, unknown>;
   return (
     <ConfigView
+      abaInicial={Array.isArray(aba) ? aba[0] : aba}
       empresa={{
         nome: c.empresa.nome,
         nomeFantasia: c.empresa.nomeFantasia || "",

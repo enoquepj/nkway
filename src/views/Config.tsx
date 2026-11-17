@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { abaInicialConfig, abaPedidaValida } from "@/lib/configAbas";
 import {
   Abas,
   Badge,
@@ -66,7 +67,10 @@ export function ConfigView({
   usuarioPapel = "administrador",
   assinatura,
   ambiente,
+  abaInicial,
 }: {
+  /** `?aba=` da URL (ex.: `plano`); valor inválido é ignorado */
+  abaInicial?: string;
   empresa: EmpresaCfg;
   fiscal: FiscalCfg;
   pdv?: PdvImpressaoConfig;
@@ -80,7 +84,11 @@ export function ConfigView({
   const toast = useToast();
   const podeConfig = temPermissao(usuarioPapel, "config.gerenciar");
   const podeUsuarios = temPermissao(usuarioPapel, "usuarios.gerenciar");
-  const [aba, setAba] = useState(podeConfig ? "empresa" : "equipe");
+  const [aba, setAba] = useState<string>(abaInicialConfig(abaInicial, podeConfig));
+  // Já estando em /config, clicar no selo do plano (/config?aba=plano) troca de aba sem perder o que foi digitado nas outras
+  useEffect(() => {
+    if (abaPedidaValida(abaInicial)) setAba(abaInicialConfig(abaInicial, podeConfig));
+  }, [abaInicial, podeConfig]);
   const [e, setE] = useState(empresa);
   const [f, setF] = useState(fiscal);
   const [p, setP] = useState<PdvImpressaoConfig>(pdv);
