@@ -165,3 +165,13 @@ button {
   .relatorio-geral-impressao tr { break-inside: avoid; page-break-inside: avoid; }
   .relatorio-geral-impressao thead svg { display: none !important; }
 }
+
+/* DAV e venda sem nota em A4 (PDV, Etapa 2): layout não fiscal paginado — o cabeçalho
+   da tabela de itens repete a cada folha e as linhas não quebram no meio da página. */
+@media print {
+  .dav-a4-impressao.print-area { position: static !important; inset: auto !important; width: auto !important; max-width: none !important; max-height: none !important; padding: 0 !important; overflow: visible !important; background: #fff !important; }
+  .dav-a4-impressao .overflow-auto, .dav-a4-impressao .overflow-hidden { overflow: visible !important; max-height: none !important; }
+  .dav-a4-impressao thead { display: table-header-group; position: static !important; }
+  .dav-a4-impressao tr { break-inside: avoid; page-break-inside: avoid; }
+  .dav-a4-impressao article { box-shadow: none !important; }
+}

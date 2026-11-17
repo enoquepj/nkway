@@ -33,7 +33,8 @@ Nesta retomada, `GET /api/health` respondeu HTTP 200 `{"ok":true}` e `GET /api/v
 | Item | Estado |
 |---|---|
 | Site | `https://nkway.vercel.app` |
-| Health | `GET /api/health` = HTTP 200 `{"ok":true}`; `/api/versao` identifica `8d9cb5f`/`production` (2026-11-17) |
+| Health | `GET /api/health` = HTTP 200 `{"ok":true}`; `/api/versao` identifica `086d2cd`/`production` (2026-11-17) |
+| A4 do DAV / venda sem nota | Layout não fiscal completo em entrega local sobre `086d2cd` (item 49 de `CONTEXTO_ARENA.md`): `pdv-62` verde, smoke 62/62, diagnóstico 240/240; publicar para valer em produção |
 | Área técnica da plataforma | Itens 45 e 46 de `CONTEXTO_ARENA.md`: `/plataforma` com financeiro, atrasos, demonstração, bloqueio (total, somente leitura, agendado e em lote), fila de ação, ficha, cobrança por WhatsApp/e-mail, notas, promessa, cortesia, teste, MRR diário e contrato assinado digitalmente (cifrado). Perfis internos `desenvolvedor`, `financeiro`, `suporte`. 4 tabelas `nk_plataforma_*` aditivas criadas no boot. Primeiro acesso e variáveis (`NKWAY_DEV_EMAILS`, `PLATAFORMA_CRYPTO_KEY`): `VERCEL_SUPABASE.md` §8 e §9. |
 | Identificação de deploy | Código no `main` e comprovado em produção: `GET /api/versao` (200, identificado), cabeçalhos do health e conferência em `/prontidao`. Sem metadados locais, informa não identificado; não altera variáveis. |
 | Parametrização fiscal de produtos | Código no `main` desde `cf0200d`; commit de produção comprovado (`a16fe24`); homologação fiscal segue pendente de aceite contábil/SEFAZ. |
@@ -108,6 +109,7 @@ Opcional (bridge antigo por chave pontual): `VITE_NFE_BRIDGE_URL=`
 | Arquivo | Conteúdo |
 |---|---|
 | `FILTROS.md` | Especificação de filtros por módulo |
+| `APP_ANDROID_VENDAS.md` | App Android de vendas: pesquisa (MarketUp/Omie/Tiny/Bling/Kyte/Loyverse/PagVendas), o melhor de cada app e roteiro por etapas. **Etapas 1 e 2 implementadas (2026-11-17, local):** API mobile `/api/mobile/entrar|sessao|sync` (token bearer, 17 cenários) e `/api/mobile/vendas` (mesmo núcleo do PDV web extraído para `pdvCore.ts`, idempotência `idFila`, 12 cenários); suítes no smoke (64/64). Etapas 3+ (caixa, app React Native em repo separado, Bluetooth, adquirente) planejadas. App nunca conecta direto no banco |
 | `CHECKLIST.md` | QA antes de publicar |
 | `DEV.md` | Console do desenvolvedor (`/api/diagnostico` — 195 testes / 25 módulos) |
 | `README.md` | Visão geral do produto |

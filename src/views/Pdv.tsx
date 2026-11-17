@@ -3819,12 +3819,13 @@ export function PdvView({
             const logoTexto = pdvConfig.logoTexto || empresa.fantasia || empresa.nome;
             const formasCupom = cupom.parcelas.length ? cupom.parcelas.map((pl) => pl.forma) : [cupom.formaPrincipal];
             const comConfissao = deveImprimirConfissao(pdvConfig, formasCupom, cupom.tipo);
+            const davA4 = (cupom.tipo === "dav" || cupom.tipo === "sem_nota") && pdvConfig.layoutCupom === "A4";
             const larguraVia = pdvConfig.layoutCupom === "A4" ? "w-full max-w-[680px]" : "w-[302px]";
             const fonteVia = pdvConfig.tamanhoFonte === "grande" ? "text-[11.5px]" : "text-[10.5px]";
             return (
-              <div className={cn("max-h-[70vh] space-y-4 overflow-auto rounded-xl bg-ink-100 p-3", !imprimindo && "print-area")}>
+              <div className={cn("max-h-[70vh] space-y-4 overflow-auto rounded-xl bg-ink-100 p-3", davA4 && "dav-a4-impressao", !imprimindo && "print-area")}>
                 {vias.map((rotuloVia, idxVia) => {
-                  if ((cupom.tipo === "dav" || cupom.tipo === "sem_nota") && pdvConfig.layoutCupom === "A4") {
+                  if (davA4) {
                     return (
                       <DavA4Pdv
                         key={idxVia}

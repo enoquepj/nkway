@@ -2,6 +2,7 @@
 /** Etapa 1 PDV/impressão: config pura, sanitização, vias, confissão, recibo com cancelados/desconto e persistência por empresa. */
 import assert from "node:assert/strict";
 import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { randomUUID } from "node:crypto";
+import { createElement } from "react"; import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript"; import dotenv from "dotenv"; import pg from "pg"; import { drizzle } from "drizzle-orm/node-postgres"; import { eq } from "drizzle-orm";
 const require = createRequire(import.meta.url); const memo = new Map(); let db, sessao = null;
 function compilar(arquivo) {
@@ -114,6 +115,61 @@ await caso("Config tem aba PDV e impressão com os 10 itens + salvamento auditad
   assert.match(v, /Confirmar antes de imprimir/); assert.match(v, /Nº de vias/); assert.match(v, /Confissão de dívida/);
   const a = fs.readFileSync("src/server/acoes/config.ts", "utf8");
   assert.match(a, /export async function salvarConfigPdv/); assert.match(a, /config\.pdv_impressao/);
+});
+
+/* ---------------- Etapa 2: DAV e venda sem nota em A4 (layout não fiscal) ---------------- */
+const EMP_A4 = { nome: "Loja Teste LTDA", fantasia: "Loja Teste", documento: "12345678000190", endereco: "Rua A, 10", municipio: "São Paulo/SP" };
+const davA4Comp = carregar("src/components/DavA4Pdv.tsx");
+const renderA4 = (cupom, config) => renderToStaticMarkup(createElement(davA4Comp.DavA4Pdv, { cupom, empresa: EMP_A4, config, logoTexto: "LT", rotuloVia: "", viaIndex: 0 }));
+const reciboA4 = (extra) => op.montarReciboDeFechamentoPdv({ id: "a4", modo: "sem_nota", numeroVenda: 44, numeroNota: null, modelo: null, situacaoFiscal: "nao_emitida", chave: null, protocolo: null, clienteNome: "João", operador: "Ana", terminal: "CAIXA 1", ambiente: "2", itens: [{ nome: "Produto Y", qtd: 1, precoUnit: 43.5, total: 43.5 }], subtotal: 43.5, desconto: 0, total: 43.5, pagamentosBrutos: [{ forma: "dinheiro", valor: 50 }], troco: 6.5, ...extra });
+
+await caso("A4 não fiscal: classe dav-a4-impressao no PDV, CSS repete cabeçalho e componente sem termos de nota", () => {
+  const pdv = fs.readFileSync("src/views/Pdv.tsx", "utf8");
+  const css = fs.readFileSync("src/app/globals.css", "utf8");
+  const comp = fs.readFileSync("src/components/DavA4Pdv.tsx", "utf8");
+  assert.ok(pdv.includes('(cupom.tipo === "dav" || cupom.tipo === "sem_nota") && pdvConfig.layoutCupom === "A4"'));
+  assert.ok(pdv.includes('"dav-a4-impressao"'));
+  assert.ok(css.includes(".dav-a4-impressao thead"));
+  assert.match(css, /\.dav-a4-impressao thead \{ display: table-header-group/);
+  assert.match(css, /\.dav-a4-impressao tr \{ break-inside: avoid/);
+  assert.ok(comp.includes("Não é documento fiscal"));
+  assert.ok(comp.includes("<thead>"));
+  assert.doesNotMatch(comp, /chave|protocolo|tribut|cstat/i);
+});
+await caso("A4 do DAV: orçamento com validade e aprovação, sem pagamento nem confissão", () => {
+  const r = reciboA4({ modo: "dav", numeroVenda: 12, validadeDav: "2026-12-31", pagamentosBrutos: [], troco: 0 });
+  const html = renderA4(r, cfg.PDV_IMPRESSAO_PADRAO);
+  assert.match(html, /DAV/);
+  assert.match(html, /Pré-venda \/ orçamento/);
+  assert.match(html, /Não é documento fiscal/);
+  assert.match(html, /Validade do orçamento/);
+  assert.match(html, /TOTAL DO ORÇAMENTO/);
+  assert.match(html, /Assinatura \/ aprovação do cliente/);
+  assert.doesNotMatch(html, /Confissão de dívida/);
+  assert.doesNotMatch(html, /Troco/);
+  assert.doesNotMatch(html, /TOTAL DA VENDA/);
+});
+await caso("A4 da venda sem nota: pagamentos, troco e total da venda, sem validade de orçamento", () => {
+  const html = renderA4(reciboA4({}), cfg.PDV_IMPRESSAO_PADRAO);
+  assert.match(html, /Sem nota fiscal/);
+  assert.match(html, /Não é documento fiscal/);
+  assert.match(html, /TOTAL DA VENDA/);
+  assert.match(html, /dinheiro/i);
+  assert.match(html, /Troco \(dinheiro\)/);
+  assert.match(html, /6,50/);
+  assert.doesNotMatch(html, /TOTAL DO ORÇAMENTO/);
+  assert.doesNotMatch(html, /Validade do orçamento/);
+  assert.doesNotMatch(html, /Pré-venda/);
+});
+await caso("A4 sem nota com prazo: confissão de dívida + assinaturas; DAV nunca imprime confissão", () => {
+  const conf = { ...cfg.PDV_IMPRESSAO_PADRAO, confissaoDivida: true };
+  const r = reciboA4({ pagamentosBrutos: [{ forma: "prazo", valor: 43.5 }], troco: 0 });
+  const html = renderA4(r, conf);
+  assert.match(html, /Confissão de dívida/);
+  assert.match(html, /Assinatura do cliente/);
+  assert.match(html, /Assinatura do operador/);
+  const rd = reciboA4({ modo: "dav", validadeDav: "2026-12-31", pagamentosBrutos: [{ forma: "prazo", valor: 43.5 }], troco: 0 });
+  assert.doesNotMatch(renderA4(rd, conf), /Confissão de dívida/);
 });
 
 /* ---------------- banco local: persistência por empresa ---------------- */

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/components/ui";
 import { dataBR, dataHoraBR, mascaraDocumento, moeda, num } from "@/lib/dominio";
-import { iniciaisLogoPdv, type PdvImpressaoConfig } from "@/lib/pdvImpressao";
+import { deveImprimirConfissao, iniciaisLogoPdv, type PdvImpressaoConfig } from "@/lib/pdvImpressao";
 import { type ReciboTermicoPdv } from "@/lib/operacoesPdv";
 import { formatarQtdPdv } from "@/lib/multiplicadorPdv";
 
@@ -14,6 +14,12 @@ function QuadroDav({ titulo, children, className }: { titulo: string; children: 
   );
 }
 
+/**
+ * Folha A4 não fiscal do PDV (Etapa 2): DAV (pré-venda/orçamento) e venda sem nota.
+ * O DAV sai como orçamento com validade e aprovação; a venda sem nota sai como
+ * comprovante de controle interno com pagamentos e troco. A tabela de itens pagina
+ * e repete o cabeçalho a cada folha (CSS .dav-a4-impressao thead em globals.css).
+ */
 export function DavA4Pdv({
   cupom,
   empresa,
@@ -29,8 +35,11 @@ export function DavA4Pdv({
   rotuloVia: string;
   viaIndex: number;
 }) {
+  const ehDav = cupom.tipo === "dav";
   const cancelado = cupom.status === "cancelado" || cupom.situacaoFiscal === "cancelada";
   const cancelados = config.imprimirItensCancelados ? cupom.itensCancelados ?? [] : [];
+  const formasCupom = cupom.parcelas.length ? cupom.parcelas.map((pl) => pl.forma) : [cupom.formaPrincipal];
+  const comConfissao = deveImprimirConfissao(config, formasCupom, cupom.tipo);
 
   return (
     <article className={cn("dav-pdv-a4 mx-auto mb-3 w-full max-w-[760px] bg-white p-4 text-[10px] leading-tight text-ink-900 shadow-sm last:mb-0", viaIndex > 0 && "break-before-page")}>
@@ -54,19 +63,23 @@ export function DavA4Pdv({
           </div>
         </header>
         <div className="flex flex-col items-center justify-center rounded border-2 border-ink-700 px-2 py-1.5 text-center">
-          <p className="text-[7px] font-bold uppercase tracking-wide text-ink-500">Documento auxiliar de venda</p>
-          <p className="mt-0.5 text-[24px] font-black leading-none tracking-wide">DAV</p>
-          <p className="mt-1 text-[8px] font-bold uppercase">Pré-venda / orçamento</p>
-          <p className={cn("mt-1 border-t border-ink-200 pt-1 text-[8px] font-bold uppercase", cancelado ? "text-rose-700" : "text-rose-700")}>
+          <p className="text-[7px] font-bold uppercase tracking-wide text-ink-500">{ehDav ? "Documento auxiliar de venda" : "Comprovante de venda"}</p>
+          <p className="mt-0.5 text-[24px] font-black leading-none tracking-wide">{ehDav ? "DAV" : "VENDA"}</p>
+          <p className="mt-1 text-[8px] font-bold uppercase">{ehDav ? "Pré-venda / orçamento" : "Sem nota fiscal · controle interno"}</p>
+          <p className="mt-1 border-t border-ink-200 pt-1 text-[8px] font-bold uppercase text-rose-700">
             {cancelado ? "Documento cancelado · não fiscal" : "Não é documento fiscal"}
           </p>
         </div>
       </div>
 
       <div className="mt-1.5 grid grid-cols-4 gap-1">
-        <QuadroDav titulo="Número do DAV"><strong className="text-[11px]">{String(cupom.numeroVenda).padStart(8, "0")}</strong></QuadroDav>
+        <QuadroDav titulo={ehDav ? "Número do DAV" : "Número da venda"}><strong className="text-[11px]">{String(cupom.numeroVenda).padStart(8, "0")}</strong></QuadroDav>
         <QuadroDav titulo="Data / hora"><strong>{dataHoraBR(cupom.dataIso)}</strong></QuadroDav>
-        <QuadroDav titulo="Validade do orçamento"><strong>{dataBR(cupom.validadeDav)}</strong></QuadroDav>
+        {ehDav ? (
+          <QuadroDav titulo="Validade do orçamento"><strong>{dataBR(cupom.validadeDav)}</strong></QuadroDav>
+        ) : (
+          <QuadroDav titulo="Situação"><strong>{cancelado ? "Venda cancelada" : "Venda concluída"}</strong></QuadroDav>
+        )}
         <QuadroDav titulo="Caixa / operador">{config.exibirOperadorCaixa ? <strong>{cupom.terminal} · {cupom.operador}</strong> : <span>—</span>}</QuadroDav>
       </div>
 
@@ -137,28 +150,63 @@ export function DavA4Pdv({
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_250px] gap-2">
         <section className="rounded border border-ink-300 p-2">
           <p className="mb-1 text-[7.5px] font-bold uppercase tracking-wide text-ink-500">Observações e condições</p>
-          <p className="text-[8.5px]">Orçamento válido até {dataBR(cupom.validadeDav)}. Preços e disponibilidade devem ser confirmados no faturamento.</p>
-          <p className="mt-1 text-[8px] font-semibold text-rose-700">Este DAV é uma pré-venda: não é nota fiscal, não comprova pagamento e não baixa o estoque.</p>
+          {ehDav ? (
+            <>
+              <p className="text-[8.5px]">Orçamento válido até {dataBR(cupom.validadeDav)}. Preços e disponibilidade devem ser confirmados no faturamento.</p>
+              <p className="mt-1 text-[8px] font-semibold text-rose-700">Este DAV é uma pré-venda: não é nota fiscal, não comprova pagamento e não baixa o estoque.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-[8.5px]">Venda concluída sem emissão fiscal imediata. A NFC-e pode ser emitida depois em Documentos (F3).</p>
+              <p className="mt-1 text-[8px] font-semibold text-rose-700">Comprovante de controle interno: não é nota fiscal e não substitui documento fiscal.</p>
+            </>
+          )}
           {config.mensagemRodape && <p className="mt-1 border-t border-ink-200 pt-1">{config.mensagemRodape}</p>}
         </section>
         <section className="rounded border border-ink-300 p-2">
-          <p className="mb-1 border-b border-ink-200 pb-1 text-[7.5px] font-bold uppercase tracking-wide text-ink-500">Resumo do orçamento</p>
+          <p className="mb-1 border-b border-ink-200 pb-1 text-[7.5px] font-bold uppercase tracking-wide text-ink-500">{ehDav ? "Resumo do orçamento" : "Resumo da venda"}</p>
           <div className="space-y-1 text-[9px]">
             <div className="flex justify-between gap-2"><span>Quantidade de itens</span><strong>{cupom.qtdLinhas} ({num(cupom.unidadesTotais, 3)} un.)</strong></div>
             <div className="flex justify-between gap-2"><span>Valor dos produtos</span><strong className="tabular">{moeda(cupom.subtotal)}</strong></div>
             {cupom.desconto > 0 && <div className="flex justify-between gap-2"><span>Desconto total</span><strong className="tabular">− {moeda(cupom.desconto)}</strong></div>}
             {cupom.frete > 0 && <div className="flex justify-between gap-2"><span>Frete</span><strong className="tabular">{moeda(cupom.frete)}</strong></div>}
+            {!ehDav && cupom.parcelas.length > 0 && (
+              <div className="space-y-0.5 border-t border-ink-200 pt-1">
+                {cupom.parcelas.map((pl, idx) => (
+                  <div key={`parcela-${idx}-${pl.forma}`} className="flex justify-between gap-2"><span>{pl.rotulo}</span><strong className="tabular">{moeda(pl.valor)}</strong></div>
+                ))}
+                {cupom.troco > 0 && (
+                  <div className="flex justify-between gap-2"><span>Troco (dinheiro)</span><strong className="tabular">{moeda(cupom.troco)}</strong></div>
+                )}
+              </div>
+            )}
             <div className="flex justify-between gap-2 border-t border-ink-300 pt-1 text-[12px] font-black">
-              <span>{cancelado ? "TOTAL CANCELADO" : "TOTAL DO ORÇAMENTO"}</span><span className="tabular">{moeda(cupom.total)}</span>
+              <span>{cancelado ? "TOTAL CANCELADO" : ehDav ? "TOTAL DO ORÇAMENTO" : "TOTAL DA VENDA"}</span><span className="tabular">{moeda(cupom.total)}</span>
             </div>
           </div>
         </section>
       </div>
 
-      <footer className="mt-2 grid grid-cols-2 gap-8 pt-5 text-center text-[8px]">
-        <div className="border-t border-ink-400 pt-1">Assinatura / aprovação do cliente</div>
-        <div className="border-t border-ink-400 pt-1">Data</div>
-      </footer>
+      {comConfissao && (
+        <section className="mt-2 rounded border border-ink-300 p-2">
+          <p className="text-center text-[8px] font-bold uppercase">Confissão de dívida (crediário)</p>
+          <p className="mt-1 text-[8.5px] leading-snug">
+            {config.confissaoTexto} Valor: <strong>{moeda(cupom.total)}</strong> · Cliente:{" "}
+            <strong>{cupom.clienteNome || "CONSUMIDOR"}</strong>.
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-8 text-center text-[8px]">
+            <p className="border-t border-ink-400 pt-1">Assinatura do cliente</p>
+            <p className="border-t border-ink-400 pt-1">Assinatura do operador</p>
+          </div>
+        </section>
+      )}
+
+      {(ehDav || !comConfissao) && (
+        <footer className="mt-2 grid grid-cols-2 gap-8 pt-5 text-center text-[8px]">
+          <div className="border-t border-ink-400 pt-1">{ehDav ? "Assinatura / aprovação do cliente" : "Assinatura do cliente"}</div>
+          <div className="border-t border-ink-400 pt-1">Data</div>
+        </footer>
+      )}
     </article>
   );
 }

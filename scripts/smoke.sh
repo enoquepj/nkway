@@ -240,7 +240,7 @@ else
   echo "→ PDV e impressão (vias, logo, cancelados, confissão, 80mm/A4)"
   node scripts/testar-pdv-impressao.mjs > /tmp/nk-pdv-impressao.log 2>&1
   PDVIMP=$?
-  marca $PDVIMP "PDV configurável por empresa: confirmação, vias, itens e layout (16 cenários)"
+  marca $PDVIMP "PDV configurável por empresa: confirmação, vias, itens e layout (20 cenários)"
   if [[ $PDVIMP -ne 0 ]]; then tail -40 /tmp/nk-pdv-impressao.log; fi
 
   echo "→ área técnica da plataforma (perfil interno, financeiro, atrasos, demonstração e bloqueio por falta de pagamento)"
@@ -266,6 +266,18 @@ else
   MENUCFG=$?
   marca $MENUCFG "menu lateral sem Assinatura/Tributação; ambos em Configurações, por perfil (13 cenários)"
   if [[ $MENUCFG -ne 0 ]]; then tail -40 /tmp/nk-menu-config.log; fi
+
+  echo "→ API mobile Etapa 1 (token bearer, login, sessão/permissões e sync do catálogo)"
+  PORTA="$PORTA" node scripts/testar-mobile-api.mjs --http > /tmp/nk-mobile-api.log 2>&1
+  MOBAPI=$?
+  marca $MOBAPI "API mobile: token, login sem enumeração, sync delta e privilégio mínimo (17 cenários)"
+  if [[ $MOBAPI -ne 0 ]]; then tail -40 /tmp/nk-mobile-api.log; fi
+
+  echo "→ API mobile Etapa 2 (venda DAV/sem nota/fiscal pelo núcleo do PDV, idempotência idFila)"
+  PORTA="$PORTA" node scripts/testar-mobile-vendas.mjs --http > /tmp/nk-mobile-vendas.log 2>&1
+  MOVENDA=$?
+  marca $MOVENDA "venda mobile: mesmo núcleo do web, idFila, troco, fiscal sem SEFAZ, permissões (12 cenários)"
+  if [[ $MOVENDA -ne 0 ]]; then tail -40 /tmp/nk-mobile-vendas.log; fi
 fi
 
 echo
