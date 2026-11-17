@@ -119,7 +119,7 @@ export const CATALOGO_PERMISSOES: {
   { acao: "caixa.ajustar", grupo: "Caixa", rotulo: "Ajustar conferência de caixa fechado (com justificativa)" },
   { acao: "caixa.relatorio_todos", grupo: "Caixa", rotulo: "Consultar histórico de caixa de todos os operadores" },
   { acao: "caixa.homologar", grupo: "Caixa", rotulo: "Homologar quebra de caixa com PIN/senha de gerente" },
-  { acao: "caixa.auditoria", grupo: "Caixa", rotulo: "Acessar /dashboard/auditoria-caixa e cruzar esperado × declarado" },
+  { acao: "caixa.auditoria", grupo: "Caixa", rotulo: "Ver, na Auditoria de Caixa, a situação de homologação e as quebras (esperado × declarado)" },
   { acao: "documentos.ver", grupo: "Documentos Fiscais", rotulo: "Consultar documentos de venda e DANFE" },
   { acao: "documentos.exportar_xml", grupo: "Documentos Fiscais", rotulo: "Exportar XML fiscal (individual e lote ZIP)" },
   { acao: "fiscal.eventos", grupo: "Documentos Fiscais", rotulo: "Inutilização, carta de correção, MDF-e e DF-e" },

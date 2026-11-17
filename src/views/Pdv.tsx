@@ -2111,7 +2111,7 @@ export function PdvView({
               <button
                 type="button"
                 onClick={() => solicitarSaidaPdv("/caixa")}
-                title="Abrir tela completa de conferência e fechamento de caixa"
+                title="Abrir a Auditoria de Caixa (histórico e conferência dos fechamentos). Para encerrar o turno, use Encerrar Turno."
                 className="inline-flex items-center gap-1.5 rounded-lg bg-way-500/15 px-2.5 py-1 text-[11.5px] font-semibold text-way-200 ring-1 ring-inset ring-way-500/35 transition hover:bg-way-500/25"
               >
                 <Icon name="carteira" className="size-3.5 text-way-300" />
@@ -4471,7 +4471,7 @@ export function PdvView({
                 solicitarSaidaPdv("/caixa");
               }}
             >
-              Fechamento completo →
+              Auditoria de Caixa →
             </Button>
             <div className="flex items-center gap-2">
               <Button

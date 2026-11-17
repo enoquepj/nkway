@@ -20,7 +20,7 @@ const operador = randomUUID(), outroOperador = randomUUID(), gerente = randomUUI
 const senhaGerente = randomBytes(24).toString("base64url"), senhaOperador = randomBytes(24).toString("base64url"), senhaExterna = randomBytes(24).toString("base64url");
 const emailGerente = `${gerente}@teste.invalid`, emailOperador = `${operador}@teste.invalid`, emailInativo = `${gerenteInativo}@teste.invalid`, emailExterno = `${gerenteExterno}@teste.invalid`;
 const idsAcoes = new Map();
-const nomes = new Set(["fecharTurnoCego", "fecharCaixa", "registrarMovimentoCaixa", "registrarVendaSemNota", "registrarDav", "faturarDav", "cancelarVenda", "ajustarCaixaFechado", "homologarQuebraCaixa"]);
+const nomes = new Set(["fecharTurnoCego", "registrarMovimentoCaixa", "registrarVendaSemNota", "registrarDav", "faturarDav", "cancelarVenda", "ajustarCaixaFechado", "homologarQuebraCaixa"]);
 function procurarAcoes(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -42,7 +42,7 @@ function cookie(empresaId, usuarioId) {
 const ckOperador = cookie(empresa, operador), ckOutro = cookie(empresa, outroOperador), ckGerente = cookie(empresa, gerente);
 let passou = 0, numeroSessao = 100, numeroVenda = 100;
 function ok(cond, nome) { assert.ok(cond, nome); passou++; console.log(`  ok    ${nome}`); }
-async function acao(nome, input, ck = ckOperador, rota = nome === "fecharCaixa" || nome === "registrarMovimentoCaixa" || nome === "ajustarCaixaFechado" ? "/caixa" : "/pdv") {
+async function acao(nome, input, ck = ckOperador, rota = nome === "registrarMovimentoCaixa" || nome === "ajustarCaixaFechado" ? "/caixa" : "/pdv") {
   const resposta = await fetch(`${base}${rota}`, {
     method: "POST", headers: { "Next-Action": idsAcoes.get(nome), "Content-Type": "text/plain;charset=UTF-8", Origin: base, Cookie: ck },
     body: JSON.stringify([input]), signal: AbortSignal.timeout(30_000),
@@ -125,8 +125,6 @@ try {
   // Regra DIVERGE: justificativa é obrigatória; gerente é opcional. Sem gerente, o turno é aceito como pendente.
   const soEmail = await acao("fecharTurnoCego", { ...entradaMista, gerenteEmail: emailGerente });
   ok(!soEmail.ok && soEmail.requerHomologacao === true, "e-mail de gerente sem PIN não é aceito nem como pendente");
-  const semConfirmar = await acao("fecharCaixa", { ...entradaMista, confirmado: false });
-  ok(!semConfirmar.ok, "tela /caixa continua exigindo confirmação");
   for (const tentativa of [
     { gerenteEmail: emailGerente, gerenteSenha: randomBytes(24).toString("base64url") },
     { gerenteEmail: emailOperador, gerenteSenha: senhaOperador },
@@ -172,10 +170,11 @@ try {
   ok(respostaRelatorio.status === 200 && relatorio.indicadores.find((x) => x.rotulo === "Homologações registradas")?.valor === 2, "relatório conta cada homologação uma vez (mista + pendente homologada depois), nunca por log");
 
   const caixa = await sessao();
-  const pedidoCaixa = { sessaoId: caixa, valoresInformados: valores(90), confirmado: true, justificativa: just };
-  const negadoCaixa = await acao("fecharCaixa", { ...pedidoCaixa, justificativa: "" });
-  const aprovadoCaixa = await acao("fecharCaixa", { ...pedidoCaixa, ...credenciais });
-  ok(!negadoCaixa.ok && negadoCaixa.requerHomologacao && aprovadoCaixa.ok && aprovadoCaixa.diverge === true && aprovadoCaixa.pendenteHomologacao === false, "/caixa exige justificativa e aceita homologação de gerente (DIVERGE homologado)");
+  // Via única de fechamento (PDV). A antiga `fecharCaixa` da tela /caixa foi removida; esta é a mesma regra, sem a caixinha de confirmação.
+  const pedidoCaixa = { sessaoId: caixa, valoresInformados: valores(90), justificativa: just };
+  const negadoCaixa = await acao("fecharTurnoCego", { ...pedidoCaixa, justificativa: "" });
+  const aprovadoCaixa = await acao("fecharTurnoCego", { ...pedidoCaixa, ...credenciais });
+  ok(!negadoCaixa.ok && negadoCaixa.requerHomologacao && aprovadoCaixa.ok && aprovadoCaixa.diverge === true && aprovadoCaixa.pendenteHomologacao === false, "fechamento exige justificativa e aceita homologação de gerente (DIVERGE homologado)");
   const antesAjuste = await lerSessao(caixa);
   const ajuste = await acao("ajustarCaixaFechado", { sessaoId: caixa, valoresInformados: valores(95), justificativa: just }, ckGerente);
   const depoisAjuste = await lerSessao(caixa);

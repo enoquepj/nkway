@@ -23,7 +23,8 @@ export type ItemPainel = {
   modoLeitura?: boolean;
 };
 
-type ItemMenu = { href: string; rotulo: string; icone: string; atalho?: string; permissao?: PermissaoAcao; descricao?: string };
+/** `permissao`: exige essa. `qualquer`: basta UMA da lista (ex.: operar caixa OU auditar). Sem nenhuma das duas: item livre. */
+type ItemMenu = { href: string; rotulo: string; icone: string; atalho?: string; permissao?: PermissaoAcao; qualquer?: PermissaoAcao[]; descricao?: string };
 type GrupoMenu = { id: string; titulo: string; icone: string; itens: ItemMenu[] };
 
 /**
@@ -36,8 +37,7 @@ const GRUPOS: GrupoMenu[] = [
     id: "vendas", titulo: "Vendas e caixa", icone: "caixa",
     itens: [
       { href: "/pdv", rotulo: "PDV · Frente de caixa", icone: "caixa", atalho: "F2", descricao: "Tela cheia de venda" },
-      { href: "/caixa", rotulo: "Abertura e fechamento", icone: "carteira", permissao: "caixa.abrir" },
-      { href: "/dashboard/auditoria-caixa", rotulo: "Auditoria de caixa", icone: "cadeado", permissao: "caixa.auditoria", descricao: "Turnos DIVERGE e homologação" },
+      { href: "/caixa", rotulo: "Auditoria de Caixa", icone: "cadeado", qualquer: ["caixa.abrir", "caixa.auditoria"], descricao: "Fechamentos, conferência e homologação" },
       { href: "/documentos", rotulo: "Documentos de venda", icone: "documento", permissao: "documentos.ver" },
     ],
   },
@@ -178,7 +178,12 @@ export function Shell({ dados, children }: { dados: ItemPainel; children: ReactN
             Visão geral
           </Link>
           {grupos.map((g) => {
-            const visiveis = g.itens.filter((i) => !i.permissao || temPermissao(dados.usuarioPapel, i.permissao));
+            const visiveis = g.itens.filter(
+              (i) =>
+                (!i.permissao && !i.qualquer) ||
+                (i.permissao && temPermissao(dados.usuarioPapel, i.permissao)) ||
+                (i.qualquer && i.qualquer.some((a) => temPermissao(dados.usuarioPapel, a))),
+            );
             if (visiveis.length === 0) return null;
             const expandido = grupoAtivo === g.id || (abertos[g.id] ?? true);
             const idLista = `menu-grupo-${g.id}`;

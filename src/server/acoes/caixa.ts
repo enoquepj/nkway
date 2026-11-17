@@ -10,14 +10,14 @@ import { temPermissao } from "@/lib/permissoes";
 import { confereSenha } from "@/lib/session";
 import { registrarAuditoria } from "@/server/auditoria";
 import { apurarSessaoNoBanco, fecharSessaoCaixaTransacional } from "@/server/caixaCore";
-import { comoErro, corpo, exigirPermissao, logico, numero, texto } from "@/server/tenant";
+import { comoErro, corpo, exigirPermissao, numero, texto } from "@/server/tenant";
 
 export type ResultadoCaixa =
   | { ok: true; id?: string; numero?: number; aviso?: string; diverge?: boolean; pendenteHomologacao?: boolean }
   | { ok: false; erro: string; requerHomologacao?: boolean };
 
 function revalidarCaixa() {
-  ["/caixa", "/pdv", "/", "/relatorios", "/usuarios", "/dashboard/auditoria-caixa", "/dashboard/relatorios/pdv"].forEach((p) => revalidatePath(p));
+  ["/caixa", "/pdv", "/", "/relatorios", "/usuarios", "/dashboard/relatorios/pdv"].forEach((p) => revalidatePath(p));
 }
 
 export async function abrirCaixa(bruto: {
@@ -184,26 +184,29 @@ export async function registrarMovimentoCaixa(bruto: {
   }
 }
 
-async function executarFechamentoCego(bruto: unknown, origem: "pdv" | "caixa"): Promise<ResultadoCaixa> {
+/**
+ * Fechamento às cegas — ÚNICA via de fechar turno (modal do PDV: Encerrar Turno).
+ * A antiga `fecharCaixa`, da tela /caixa, foi removida junto com a aba "Abertura e fechamento": a tela agora é só
+ * Auditoria de Caixa. O núcleo (`fecharSessaoCaixaTransacional`) não mudou; os registros antigos com origem "caixa"
+ * continuam legíveis. Fechamentos novos são auditados como `caixa.fechamento_cego`.
+ */
+async function executarFechamentoCego(bruto: unknown): Promise<ResultadoCaixa> {
   try {
     const { empresaId, usuario } = await exigirPermissao("caixa.fechar");
     const input = corpo<{
-      sessaoId?: unknown; valoresInformados?: unknown; confirmado?: unknown;
+      sessaoId?: unknown; valoresInformados?: unknown;
       justificativa?: unknown; gerenteEmail?: unknown; gerenteSenha?: unknown;
     }>(bruto);
     const sessaoId = texto(input.sessaoId);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessaoId)) {
       return { ok: false, erro: "Informe uma sessão de caixa válida." };
     }
-    if (origem === "caixa" && !logico(input.confirmado)) {
-      return { ok: false, erro: "Confirme a conferência dos valores antes de concluir o fechamento do caixa." };
-    }
     const resultado = await fecharSessaoCaixaTransacional({
       empresaId, sessaoId, usuario,
       valoresInformados: corpo<Record<string, unknown>>(input.valoresInformados),
       justificativa: texto(input.justificativa),
       cego: {
-        origem,
+        origem: "pdv",
         gerenteEmail: texto(input.gerenteEmail),
         gerenteSenha: typeof input.gerenteSenha === "string" ? input.gerenteSenha : "",
       },
@@ -225,17 +228,6 @@ async function executarFechamentoCego(bruto: unknown, origem: "pdv" | "caixa"): 
     console.error("[caixa] Não foi possível concluir o fechamento:", e instanceof Error ? e.name : "erro inesperado");
     return { ok: false, erro: "Não foi possível concluir o fechamento. Confira o estado do turno antes de tentar novamente." };
   }
-}
-
-export async function fecharCaixa(bruto: {
-  sessaoId?: string;
-  valoresInformados?: Record<string, number | string>;
-  confirmado?: boolean;
-  justificativa?: string;
-  gerenteEmail?: string;
-  gerenteSenha?: string;
-}): Promise<ResultadoCaixa> {
-  return executarFechamentoCego(bruto, "caixa");
 }
 
 export async function reabrirCaixa(bruto: {
@@ -454,10 +446,10 @@ export async function fecharTurnoCego(bruto: {
   gerenteEmail?: string;
   gerenteSenha?: string;
 }): Promise<ResultadoCaixa> {
-  return executarFechamentoCego(bruto, "pdv");
+  return executarFechamentoCego(bruto);
 }
 
-/** Homologação remota de quebra pendente (rota /dashboard/auditoria-caixa). */
+/** Homologação remota de quebra pendente (tela Auditoria de Caixa, `/caixa`). */
 export async function homologarQuebraCaixa(bruto: {
   quebraId?: string;
   senha?: string;

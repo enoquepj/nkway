@@ -1,19 +1,12 @@
 import { redirect } from "next/navigation";
-import { normalizarPerfil, temPermissao } from "@/lib/permissoes";
-import { contexto } from "@/lib/session";
-import { listarAuditoriaCaixa } from "@/server/caixaCore";
-import { AuditoriaCaixaView } from "@/views/AuditoriaCaixa";
 
 export const dynamic = "force-dynamic";
 
-/** Rota exclusiva de GERENTE / ADMINISTRADOR (permissão `caixa.auditoria`). */
-export default async function AuditoriaCaixaPage() {
-  const c = await contexto();
-  if (!c) redirect("/login");
-
-  const papel = normalizarPerfil(c.usuario.papel);
-  if (!temPermissao(papel, "caixa.auditoria")) redirect("/");
-
-  const linhas = await listarAuditoriaCaixa(c.empresaId);
-  return <AuditoriaCaixaView linhas={linhas} podeHomologar={temPermissao(papel, "caixa.homologar")} />;
+/**
+ * Rota EXTINTA: a Auditoria de Caixa agora é a tela única `/caixa`.
+ * Mantida só como redirecionamento para não quebrar favoritos, links antigos e mensagens já enviadas.
+ * A permissão continua sendo decidida em `/caixa` (e as ações no servidor).
+ */
+export default function AuditoriaCaixaRotaAntiga() {
+  redirect("/caixa");
 }

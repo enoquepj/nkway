@@ -4,7 +4,7 @@
  * `apurarSessaoCaixa` e fechar a sessão dentro de transação com trava de linha.
  * Reutilizado por `src/server/acoes/caixa.ts`, `src/server/dados.ts` e pela bateria de testes.
  */
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { caixaMovimentos, caixaQuebraLogs, caixaSessoes, usuarios, vendas } from "@/db/schema";
 import {
@@ -18,6 +18,7 @@ import {
   lerValorDinheiro,
 } from "@/lib/caixa";
 import { FORMAS_PAGAMENTO, moeda, round2 } from "@/lib/dominio";
+import type { QuebraCaixaView } from "@/lib/caixaAuditoria";
 import { temPermissao } from "@/lib/permissoes";
 import { confereSenha } from "@/lib/session";
 import { registrarAuditoria } from "@/server/auditoria";
@@ -184,7 +185,7 @@ export type ResultadoFechamentoCaixa =
       operadorNome: string;
       /** Houve divergência/inconsistência real (turno marcado DIVERGE na auditoria). */
       diverge?: boolean;
-      /** DIVERGE aceito sem gerente presente: aguarda homologação em /dashboard/auditoria-caixa. */
+      /** DIVERGE aceito sem gerente presente: aguarda homologação na Auditoria de Caixa (/caixa). */
       pendenteHomologacao?: boolean;
       apuracao: ApuracaoSessaoCaixa;
       conferencia: ReturnType<typeof calcularConferenciaCaixa>;
@@ -233,7 +234,7 @@ export async function fecharSessaoCaixaTransacional(params: {
     const somaFalta = round2(Object.values(conferencia.diferencas).reduce((s, d) => s + Math.max(0, -d), 0));
     let gerenteId: string | null = null;
     // Divergência real (fechamento cego): o turno é ACEITO e marcado "DIVERGE" (status pendente + log de quebra + auditoria crítica).
-    // O gerente pode homologar na hora (e-mail + PIN) ou depois em /dashboard/auditoria-caixa. Justificativa continua obrigatória.
+    // O gerente pode homologar na hora (e-mail + PIN) ou depois na Auditoria de Caixa (/caixa). Justificativa continua obrigatória.
     let divergeAceito = false;
     if (params.cego && exigeHomologacao) {
       if (justificativa.length < 10) {
@@ -386,77 +387,30 @@ export async function obterEstadoGavetaSessao(empresaId: string, usuarioId: stri
   };
 }
 
-export type LinhaAuditoriaCaixa = {
-  sessaoId: string;
-  numero: number;
-  terminal: string;
-  operadorNome: string;
-  status: string;
-  statusAprovacao: string | null;
-  abertoEm: string;
-  fechadoEm: string;
-  valoresEsperados: Record<string, number>;
-  valoresInformados: Record<string, number>;
-  diferencas: Record<string, number>;
-  totalEsperado: number;
-  totalInformado: number;
-  diferencaTotal: number;
-  justificativaFechamento: string;
-  quebras: {
-    id: string;
-    valorDiferenca: number;
-    tipo: string;
-    justificativa: string;
-    homologadoPorUsuarioId: string | null;
-    homologadoEm: string | null;
-  }[];
-};
-
-/** Join `nk_caixa_sessao` × `nk_caixa_quebra_log` para `/dashboard/auditoria-caixa` (somente gerentes). */
-export async function listarAuditoriaCaixa(empresaId: string, limite = 100): Promise<LinhaAuditoriaCaixa[]> {
-  const sessoes = await db
-    .select()
-    .from(caixaSessoes)
-    .where(and(eq(caixaSessoes.empresaId, empresaId), eq(caixaSessoes.status, "fechado")))
-    .orderBy(desc(caixaSessoes.fechadoEm))
-    .limit(Math.min(500, Math.max(1, limite)));
-  if (sessoes.length === 0) return [];
-
-  const ids = sessoes.map((s) => s.id);
+/**
+ * Quebras (FALTA/SOBRA) dos turnos informados, para a tela Auditoria de Caixa (somente `caixa.auditoria`).
+ * Só lê quebras da PRÓPRIA empresa (ids de outra empresa não retornam nada) e NÃO devolve valor esperado algum:
+ * entrega apenas o que a homologação precisa. Substitui a antiga `listarAuditoriaCaixa`, que duplicava no HTML os
+ * valores esperados de cada turno fechado.
+ */
+export async function listarQuebrasPorSessao(empresaId: string, sessaoIds: string[]): Promise<Record<string, QuebraCaixaView[]>> {
+  const ids = [...new Set(sessaoIds)].slice(0, 500);
+  if (ids.length === 0) return {};
   const logs = await db
     .select()
     .from(caixaQuebraLogs)
-    .where(and(eq(caixaQuebraLogs.empresaId, empresaId), inArray(caixaQuebraLogs.sessaoId, ids)));
-  const porSessao = new Map<string, typeof logs>();
-  for (const log of logs) {
-    const lista = porSessao.get(log.sessaoId) ?? [];
-    lista.push(log);
-    porSessao.set(log.sessaoId, lista);
-  }
-
-  return sessoes.map((s) => ({
-    sessaoId: s.id,
-    numero: s.numero,
-    terminal: s.terminal,
-    operadorNome: s.operadorNome,
-    status: s.status,
-    statusAprovacao: s.statusAprovacao ?? null,
-    abertoEm: s.abertoEm ? new Date(s.abertoEm).toISOString() : "",
-    fechadoEm: s.fechadoEm ? new Date(s.fechadoEm).toISOString() : "",
-    valoresEsperados: (s.valoresEsperados ?? {}) as Record<string, number>,
-    valoresInformados: (s.valoresInformados ?? {}) as Record<string, number>,
-    diferencas: (s.diferencas ?? {}) as Record<string, number>,
-    totalEsperado: N(s.totalEsperado),
-    totalInformado: N(s.totalInformado),
-    diferencaTotal: N(s.diferencaTotal),
-    justificativaFechamento: s.justificativaFechamento ?? "",
-    quebras: (porSessao.get(s.id) ?? []).map((q) => ({
+    .where(and(eq(caixaQuebraLogs.empresaId, empresaId), inArray(caixaQuebraLogs.sessaoId, ids)))
+    .orderBy(asc(caixaQuebraLogs.createdAt));
+  const porSessao: Record<string, QuebraCaixaView[]> = {};
+  for (const q of logs) {
+    (porSessao[q.sessaoId] ??= []).push({
       id: q.id,
       valorDiferenca: N(q.valorDiferenca),
       tipo: q.tipo,
       justificativa: q.justificativa,
       homologadoPorUsuarioId: q.homologadoPorUsuarioId ?? null,
       homologadoEm: q.homologadoEm ? new Date(q.homologadoEm).toISOString() : null,
-    })),
-  }));
+    });
+  }
+  return porSessao;
 }

@@ -1,35 +1,35 @@
 import { redirect } from "next/navigation";
-import { normalizarPerfil } from "@/lib/permissoes";
-import { projetarCaixaVisivel, type CaixaSessaoAbertaVisivel } from "@/lib/caixaVisivel";
+import { normalizarPerfil, temPermissao } from "@/lib/permissoes";
+import { projetarCaixaVisivel } from "@/lib/caixaVisivel";
 import { contexto } from "@/lib/session";
-import { listarSessoesCaixa, listarUsuarios } from "@/server/dados";
+import { listarQuebrasPorSessao } from "@/server/caixaCore";
+import { listarSessoesCaixa } from "@/server/dados";
 import { CaixaView } from "@/views/Caixa";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Auditoria de Caixa — tela única (substitui "Abertura e fechamento" e a antiga "Auditoria de caixa").
+ * Quem opera caixa (`caixa.abrir`) vê os PRÓPRIOS turnos; quem audita (`caixa.auditoria`: gerente e administrador)
+ * vê todos, com a situação de homologação e as quebras. Os demais perfis voltam ao painel.
+ * Valores esperados de turno ABERTO nunca saem do servidor (`projetarCaixaVisivel`); as quebras só vêm de turnos fechados.
+ */
 export default async function CaixaPage() {
   const c = await contexto();
   if (!c) redirect("/login");
 
   const papel = normalizarPerfil(c.usuario.papel);
-  const [sessoes, usuariosEmpresa] = await Promise.all([
-    listarSessoesCaixa(c.empresaId, c.usuario.id, papel),
-    listarUsuarios(c.empresaId, { papel: c.usuario.papel }),
-  ]);
-  const historico = sessoes.map(projetarCaixaVisivel);
-  const sessaoAtual = historico.find((s): s is CaixaSessaoAbertaVisivel => s.status === "aberto" && s.operadorId === c.usuario.id) ?? null;
-  const operadores = usuariosEmpresa.filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome }));
+  const podeAuditar = temPermissao(papel, "caixa.auditoria");
+  if (!podeAuditar && !temPermissao(papel, "caixa.abrir")) redirect("/");
 
-  return (
-    <CaixaView
-      sessaoAtual={sessaoAtual}
-      historico={historico}
-      usuarioAtual={{
-        id: c.usuario.id,
-        nome: c.usuario.nome,
-        papel,
-      }}
-      operadores={operadores}
-    />
-  );
+  const sessoes = await listarSessoesCaixa(c.empresaId, c.usuario.id, papel);
+  const historico = sessoes.map(projetarCaixaVisivel);
+  const quebras = podeAuditar
+    ? await listarQuebrasPorSessao(
+        c.empresaId,
+        historico.filter((s) => s.status === "fechado").map((s) => s.id),
+      )
+    : {};
+
+  return <CaixaView historico={historico} usuarioAtual={{ id: c.usuario.id, nome: c.usuario.nome, papel }} quebras={quebras} />;
 }

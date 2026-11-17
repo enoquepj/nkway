@@ -119,7 +119,7 @@ export function RelatoriosPdvView({ empresa, fuso, periodoInicial }: { empresa: 
     <div className="mx-auto max-w-[1600px] space-y-5 pb-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><p className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-way-700"><span className="size-1.5 rounded-full bg-way-500" /> Gestão / Inteligência de vendas</p><h1 className="text-[27px] font-extrabold tracking-tight text-ink-900 sm:text-[31px]">Relatórios de PDV</h1><p className="mt-1 text-[13px] text-ink-500">Uma visão completa das vendas, produtos e operação da sua loja.</p></div>
-        <div className="flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700"><Icon name="cadeado" className="size-3.5" /> Acesso gerencial</span><Link href="/dashboard/auditoria-caixa" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-xs font-semibold text-ink-600 hover:bg-ink-50">Auditoria de caixa <Icon name="seta" className="size-3.5" /></Link></div>
+        <div className="flex flex-wrap items-center gap-2"><span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-2 text-[11px] font-bold text-emerald-700"><Icon name="cadeado" className="size-3.5" /> Acesso gerencial</span><Link href="/caixa" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-3 text-xs font-semibold text-ink-600 hover:bg-ink-50">Abrir Auditoria de Caixa <Icon name="seta" className="size-3.5" /></Link></div>
       </div>
       <MenuRelatorios atual="pdv" podeAcessarPdv />
 

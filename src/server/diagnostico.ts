@@ -2419,24 +2419,36 @@ export async function rodarDiagnostico(empresaId: string, usuarioId: string): Pr
     pdvPageTxt.includes("obterEstadoGavetaSessao") &&
     !caixaTxt.includes("conferenciaAoVivo") &&
     !caixaTxt.includes("esp.toFixed(2)") &&
-    caixaTxt.includes("inicial[fp.id] = \"\"") &&
-    caixaTxt.includes("Fechamento às cegas");
-  ok("cx-25", "Caixa por Operador", "Blind balance: PDV recebe só estado/boolean e inputs iniciam vazios", blindBalanceOk, "sem totalEsperado, sem saldoDinheiro, sem conferência ao vivo", true);
+    // o fechamento (inputs vazios, "Fechamento às cegas") agora vive só no PDV: ModalFechamentoCego
+    fs.existsSync(path.join(raizProj, "src/components/ModalFechamentoCego.tsx")) &&
+    fs.readFileSync(path.join(raizProj, "src/components/ModalFechamentoCego.tsx"), "utf8").includes('valores[fp.id] ?? ""') &&
+    fs.readFileSync(path.join(raizProj, "src/components/ModalFechamentoCego.tsx"), "utf8").includes("Fechamento às cegas") &&
+    // a Auditoria de Caixa (/caixa) não pode voltar a ter fechamento nem conferência ao vivo
+    !/\bfecharCaixa\(|\babrirCaixa\(|registrarMovimentoCaixa\(/.test(caixaTxt);
+  ok("cx-25", "Caixa por Operador", "Blind balance: PDV recebe só estado/boolean, inputs iniciam vazios e a Auditoria de Caixa não fecha turno", blindBalanceOk, "sem totalEsperado, sem saldoDinheiro, sem conferência ao vivo, fechamento só no PDV", true);
 
   const arqModalCego = path.join(raizProj, "src/components/ModalFechamentoCego.tsx");
-  const arqAuditoria = path.join(raizProj, "src/app/(painel)/dashboard/auditoria-caixa/page.tsx");
+  const arqAuditoria = path.join(raizProj, "src/app/(painel)/caixa/page.tsx");
+  const arqRotaAntiga = path.join(raizProj, "src/app/(painel)/dashboard/auditoria-caixa/page.tsx");
   const modalCegoTxt = fs.existsSync(arqModalCego) ? fs.readFileSync(arqModalCego, "utf8") : "";
   const auditoriaTxt = fs.existsSync(arqAuditoria) ? fs.readFileSync(arqAuditoria, "utf8") : "";
+  const rotaAntigaTxt = fs.existsSync(arqRotaAntiga) ? fs.readFileSync(arqRotaAntiga, "utf8") : "";
   const etapa3UiOk =
     modalCegoTxt.includes("useState") &&
     modalCegoTxt.includes("Fechamento às cegas") &&
     modalCegoTxt.includes('valores[fp.id] ?? ""') &&
     modalCegoTxt.includes("requerHomologacao") &&
     !modalCegoTxt.includes("esperadosMap") &&
+    // Auditoria de Caixa = tela única /caixa: quebras só para quem tem caixa.auditoria; menu único; rota antiga só redireciona
     auditoriaTxt.includes('"caixa.auditoria"') &&
-    auditoriaTxt.includes("listarAuditoriaCaixa") &&
-    shellTxt.includes("/dashboard/auditoria-caixa");
-  ok("cx-26", "Caixa por Operador", "Modal cego no PDV e auditoria restrita por caixa.auditoria", etapa3UiOk, "inputs vazios · PIN do gerente · rota gated", true);
+    auditoriaTxt.includes("listarQuebrasPorSessao") &&
+    shellTxt.includes('rotulo: "Auditoria de Caixa"') &&
+    shellTxt.includes('qualquer: ["caixa.abrir", "caixa.auditoria"]') &&
+    !shellTxt.includes("/dashboard/auditoria-caixa") &&
+    !shellTxt.includes("Abertura e fechamento") &&
+    rotaAntigaTxt.includes('redirect("/caixa")') &&
+    !fs.existsSync(path.join(raizProj, "src/views/AuditoriaCaixa.tsx"));
+  ok("cx-26", "Caixa por Operador", "Modal cego no PDV e Auditoria de Caixa única em /caixa, com quebras só para caixa.auditoria", etapa3UiOk, "inputs vazios · PIN do gerente · menu único · rota antiga redireciona", true);
 
   const conferenciaCompensada = calcularConferenciaCaixa(
     { dinheiro: 100, pix: 100 },

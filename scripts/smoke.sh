@@ -68,6 +68,8 @@ IMPRESSAO_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/dashboard/relator
 [[ "$IMPRESSAO_ANON" == "307" ]]; marca $? "GET impressão PDV sem sessão = $IMPRESSAO_ANON"
 TRIBUTACAO_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/config/fiscal/produtos")
 [[ "$TRIBUTACAO_ANON" == "307" ]]; marca $? "GET parametrização fiscal sem sessão = $TRIBUTACAO_ANON"
+AUDITORIA_ANTIGA=$(curl -s -o /dev/null -w "%{http_code}|%{redirect_url}" "$BASE/dashboard/auditoria-caixa")
+[[ "$AUDITORIA_ANTIGA" == "307|"*"/login" ]]; marca $? "rota antiga /dashboard/auditoria-caixa sem sessão vai ao login (logado, redireciona a /caixa — ver suíte) = $AUDITORIA_ANTIGA"
 PLATAFORMA_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/plataforma")
 [[ "$PLATAFORMA_ANON" == "307" ]]; marca $? "GET /plataforma sem sessão = $PLATAFORMA_ANON"
 BLOQUEIO_ANON=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/bloqueio")
@@ -88,7 +90,7 @@ console.log("nkway.sessao="+p+"."+s);await c.end();})();' 2>/dev/null)
 if [[ -z "$COOKIE" ]]; then
   echo "  aviso: sem usuário no banco — rode build_and_start (ou npm run build + start) para o seed criar a empresa demo"
 else
-  for p in / /pdv /caixa /documentos /emissor /dfe /entradas /devolucoes /estoque /produtos /clientes /financeiro /relatorios /transporte /usuarios /assinatura /migracao /prontidao /dashboard/auditoria-caixa /dashboard/relatorios/pdv /dashboard/relatorios/pdv/imprimir /config /config/fiscal/produtos; do
+  for p in / /pdv /caixa /documentos /emissor /dfe /entradas /devolucoes /estoque /produtos /clientes /financeiro /relatorios /transporte /usuarios /assinatura /migracao /prontidao /dashboard/relatorios/pdv /dashboard/relatorios/pdv/imprimir /config /config/fiscal/produtos; do
     code=$(curl -s -o /dev/null -w "%{http_code}" -H "Cookie: $COOKIE" "$BASE$p")
     [[ "$code" == "200" ]]; marca $? "GET $p = $code"
   done
@@ -191,7 +193,7 @@ else
   echo "→ fechamento cego (homologação e concorrência)"
   BASE="$BASE" node scripts/testar-fechamento-cego.mjs > /tmp/nk-fechamento-cego.log 2>&1
   FECHAMENTO=$?
-  marca $FECHAMENTO "fechamento cego (58 cenários locais)"
+  marca $FECHAMENTO "fechamento cego (57 cenários locais)"
   if [[ $FECHAMENTO -ne 0 ]]; then tail -40 /tmp/nk-fechamento-cego.log; fi
 
   echo "→ parametrização fiscal de produtos"
@@ -252,6 +254,12 @@ else
   GESTAO=$?
   marca $GESTAO "gestão de assinantes: etapas A, B e C com HTTP real (62 cenários)"
   if [[ $GESTAO -ne 0 ]]; then tail -40 /tmp/nk-plataforma-gestao.log; fi
+
+  echo "→ Auditoria de Caixa única (/caixa): situação, homologação, sigilo do esperado, menu e rota antiga"
+  PORTA="$PORTA" node scripts/testar-auditoria-caixa.mjs --http > /tmp/nk-auditoria-caixa.log 2>&1
+  AUDCX=$?
+  marca $AUDCX "auditoria de caixa: tela única, homologação, escopo por perfil, menu e redirecionamento (18 cenários)"
+  if [[ $AUDCX -ne 0 ]]; then tail -40 /tmp/nk-auditoria-caixa.log; fi
 fi
 
 echo
