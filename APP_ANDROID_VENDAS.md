@@ -1,6 +1,6 @@
 # APP ANDROID DE VENDAS — NKWAY (estudo de mercado + arquitetura)
 
-> **Status: ETAPAS 1 e 2 PUBLICADAS e implantadas (2026-11-17, `main` `7e8c148`); ETAPA 3 (CAIXA) implementada localmente sobre a mesma base, aguardando publicação. Próxima: Etapa 4 (app em repo separado).**
+> **Status: ETAPAS 1 e 2 PUBLICADAS (2026-11-17, `main` `7e8c148`); ETAPA 3 (CAIXA) e ETAPA 4 · FASE 1 (piloto PWA/TWA) implementadas localmente sobre a mesma base, aguardando publicação. Próxima: Etapa 4 · Fase 2 (app React Native/Expo em repo separado).**
 > Etapa 1 = token, núcleo de leitura, 3 rotas, suíte 17. Etapa 2 = venda mobile reutilizando o núcleo do PDV web, extraído para `src/server/pdvCore.ts` (padrão `caixaCore`; lógica inalterada, provada por smoke + ações). Etapa 3 = caixa mobile reutilizando `src/server/caixaCore.ts` + `src/lib/caixa.ts`, com as operações de abertura/movimentação/homologação extraídas das actions web para o mesmo núcleo; suíte 21 cenários.
 > Base: `main` `7e8c148` (etapas 49 A4 + 50 mobile leitura + 51 mobile vendas publicadas). Produção: https://nkway.vercel.app no mesmo SHA (health ok).
 > Validação local da Etapa 3: typegen, tsc, build, `build_and_start`, mobile API 17/17, mobile vendas 12/12, mobile caixa 21/21, smoke 65/65, diagnóstico 240/240, ações 172/0. Sem schema, migração, RLS, segredo, `package.json` ou infraestrutura.
@@ -175,7 +175,10 @@ App Android (Kotlin / React Native)
 
 **Sem schema, tabela, coluna, migração, RLS, variável, segredo, `package.json` ou mudança de Vercel/Supabase.** As ações web (`abrirCaixa`, `registrarMovimentoCaixa`, `homologarQuebraCaixa`, `fecharTurnoCego`) seguem com as mesmas assinaturas e mensagens.
 
-### 6.4 ETAPA 4 — App Android (React Native/Expo) em repo separado
+### 6.4 ETAPA 4 — App Android (React Native/Expo) em repo separado · **Fase 1 piloto FEITA; Fase 2 planejada**
+
+**Fase 1 (piloto PWA/TWA, FEITA no web):** manifest completo com ícones/atalhos, metadata/viewport, `InstalarApp.tsx` e `/instalar-app`; `sw.js` e PDV intactos. Detalhes, contratos das 9 rotas mobile e o roteiro da Fase 2 em `APP_ANDROID_ETAPA4.md`; script de retomada em `CONTINUAR_ETAPA4.txt`.
+
 
 Login, cache SQLite do catálogo, carrinho, **outbox offline** com `idFila`, sync delta automático (WorkManager) e ao reconectar. Câmera para código de barras. **Piloto opcional anterior:** PWA/TWA do PDV web atual (já tem manifest + sw.js + fila offline) para validar o uso com custo quase zero — sem Bluetooth.
 
@@ -213,7 +216,7 @@ Resumo do turno, situação do caixa e sugestão de reposição. **Relatórios g
 
 ## 9. A sua parte a executar
 
-### Agora — Etapa 3 (caixa) pronta para publicar sobre `7e8c148`
+### Agora — Etapas 3 (caixa) e 4/Fase 1 (piloto PWA/TWA) prontas para publicar sobre `7e8c148`
 1. **GitHub Desktop:** as etapas 49–51 já estão no main e em produção. Marque **somente os arquivos da Etapa 3** (código, 5 rotas, suíte, `smoke.sh` e os documentos atualizados), deixando `package.json`/lock/.env desmarcados → **Commit to main** → **Push origin**. Depois confira `/api/health` e `/api/versao`.
 2. **Conferir o deploy:** aguardar a Vercel e abrir `https://nkway.vercel.app/api/health` (deve seguir `{"ok":true}`) e `/api/versao` (deve mostrar o SHA do **novo** commit).
 3. **(Opcional, somente leitura) Testar a API em produção** com o login demo, no prompt de comando:

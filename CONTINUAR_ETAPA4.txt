@@ -1,0 +1,29 @@
+CONTINUAR NKWAY — PRÓXIMO CHAT (ETAPA 4 · APP ANDROID)
+
+Cole este bloco inteiro como primeira mensagem da próxima conversa.
+
+Repositório: https://github.com/enoquepj/nkway · branch main · produção https://nkway.vercel.app
+Base de código: main 7e8c148 + Etapa 3 (caixa mobile, item 52) + Etapa 4/Fase 1 (piloto PWA/TWA, item 53).
+Antes de qualquer diagnóstico: abrir https://nkway.vercel.app/api/health. Se responder {"ok":true}, NÃO mexer na conexão. Depois abrir /api/versao e comparar o SHA com o último commit publicado.
+
+LEITURA MÍNIMA: VERCEL_SUPABASE.md inteiro · CONTEXTO_ARENA.md seções 1, 2, 4, 6 e 7 · MEMORANDO.md seções 1 e 2.0 · APP_ANDROID_VENDAS.md · APP_ANDROID_ETAPA4.md (roteiro e contratos da Fase 2).
+
+ARQUITETURA (não reescrever): Next.js 16 App Router no Vercel · Drizzle + node-postgres server-side · PostgreSQL do Supabase EXISTENTE via DATABASE_URL secreta/pooler 6543 · usuário PostgreSQL dedicado nkway_app · login web por nk_usuario + cookie próprio (src/lib/session.ts), NÃO Supabase Auth · app por token bearer HMAC (src/lib/mobileToken.ts) · tabelas legadas sem prefixo e nk_* coexistem, sem RLS, tenant server-side por empresa_id · variáveis VITE_* são legado.
+
+NÃO REFAZER INFRAESTRUTURA: Vercel e Supabase já funcionam. Não criar outro Supabase, não recomendar Neon, não redefinir senha, não recriar tabelas, não executar supabase/schema.sql, não alterar DATABASE_URL sem falha comprovada, nunca drizzle-kit push --force sem --tablesFilter="nk_*". Nunca pedir/exibir URL, senha, .env, token, segredo, keystore ou print do campo Valor. Não instalar @supabase/supabase-js. Não editar package.json à mão (usar a ferramenta de instalação); manter package.json e lock desmarcados no GitHub Desktop.
+
+O QUE JÁ ESTÁ PRONTO:
+- ERP completo + emissor fiscal + PDV offline com idFila + motor de caixa com fechamento cego e homologação de quebra.
+- API mobile Etapas 1 (entrar/sessao/sync), 2 (vendas) e 3 (caixa: abrir/movimentar/fechar/homologar/estado). Suítes 17 + 12 + 21 cenários integradas ao smoke.
+- Etapa 4 · Fase 1: piloto PWA/TWA instalável no próprio web (manifest completo com ícones e atalhos, src/components/InstalarApp.tsx, src/app/instalar-app/page.tsx, metadata/viewport no layout). O sw.js e o PDV NÃO foram alterados.
+- Documentos: CONTEXTO_ARENA.md, MEMORANDO.md, VERCEL_SUPABASE.md, CONTINUAR_NKWAY.txt, APP_ANDROID_VENDAS.md e APP_ANDROID_ETAPA4.md.
+- Pacote: scripts/gerar-icones.mjs (Node puro) recria os 2 PNG 512x512 caso o zip do Download da plataforma nao os traga; PUBLICAR_ETAPA4.bat os recupera antes de copiar (copy /b /y + fc /b + aviso de .gitignore local).
+
+PRÓXIMA TAREFA (uma por vez): se o piloto já foi validado em loja/rua, iniciar a FASE 2 — app React Native/Expo em REPOSITÓRIO SEPARADO (sugestão nkway-app), fora de nkway, com package.json próprio. Começar só pelo esqueleto: login com token no Keystore (expo-secure-store), cliente HTTP com Authorization: Bearer e GET /api/mobile/sessao, e cache SQLite mínimo do catálogo via GET /api/mobile/sync. Nunca conectar direto no banco; usar sempre os contratos de APP_ANDROID_ETAPA4.md. Se o piloto ainda não foi validado, a próxima tarefa é o aceite dele em 1–2 aparelhos Android (instalar pelo Chrome, vender offline, conferir idFila, fechar caixa às cegas) — não criar o app nativo antes disso.
+Para TWA/Play Store: a conta no Google Play Console e a impressão digital da assinatura do app são da usuária; assetlinks.json só com a impressão REAL gerada no build, nunca inventada nem versionada.
+
+VALIDAÇÃO OBRIGATÓRIA APÓS CÓDIGO NO WEB: npx next typegen · npm exec tsc -- --noEmit --pretty false · npm run build · ferramenta build_and_start da plataforma (nunca npm run start/next start como validação final) · bash scripts/smoke.sh --sem-build · bash scripts/acoes.sh quando houver server actions. Não rodar dois builds ao mesmo tempo. Em banco local descartável novo: drizzle-kit push com --tablesFilter="nk_*" (mais dialeto/schema/url) e node scripts/inserir-tabelas-fiscais.mjs --etapa 1 --etapa 2 antes do smoke; o boot aplica migrações e o seed demo (demo@nkway.com.br / nkway123).
+
+PREFERÊNCIAS: português simples · um caminho por vez · dizer "prompt de comando", nunca "terminal" · não passar comandos Git para a usuária (salvar pelo GitHub Desktop) · não pedir confirmação, seguir a opção mais segura · não expor segredos · nunca substituir o projeto inteiro por uma versão divergente, só arquivos compatíveis com o main atual.
+
+AO FINAL: atualizar CONTEXTO_ARENA.md, MEMORANDO.md, VERCEL_SUPABASE.md, CONTINUAR_NKWAY.txt, APP_ANDROID_VENDAS.md e APP_ANDROID_ETAPA4.md quando aplicável · validar tudo · dizer exatamente quais arquivos foram alterados e os 3 cliques do GitHub Desktop (marcar os arquivos → Commit to main → Push origin) · depois do deploy, comparar o SHA do novo commit com /api/versao (health primeiro).

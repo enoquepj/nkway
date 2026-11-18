@@ -2,9 +2,72 @@
   "name": "NKWAY — ERP e PDV",
   "short_name": "NKWAY",
   "description": "Frente de caixa offline-first com DAV e emissão fiscal",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "fullscreen",
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#0f172a",
   "theme_color": "#0284c7",
-  "orientation": "any"
+  "orientation": "any",
+  "categories": [
+    "business",
+    "productivity",
+    "finance"
+  ],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Abrir PDV",
+      "short_name": "PDV",
+      "description": "Frente de caixa",
+      "url": "/pdv",
+      "icons": [
+        {
+          "src": "/icons/icon.png",
+          "sizes": "512x512",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Auditoria de Caixa",
+      "short_name": "Caixa",
+      "description": "Turnos e homologação de quebras",
+      "url": "/caixa",
+      "icons": [
+        {
+          "src": "/icons/icon.png",
+          "sizes": "512x512",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    }
+  ]
 }

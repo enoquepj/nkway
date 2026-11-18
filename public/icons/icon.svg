@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NKWAY">
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <path d="M144 352V176h64v40c14-28 40-46 76-46 54 0 88 40 88 100v82h-64V270c0-34-18-54-48-54-34 0-52 24-52 62v74z" fill="#ffffff"/>
+  <rect x="144" y="384" width="224" height="14" rx="7" fill="#38bdf8"/>
+  <rect x="144" y="410" width="150" height="10" rx="5" fill="#38bdf8" opacity="0.7"/>
+</svg>
