@@ -348,11 +348,14 @@ export function verificarAutenticacaoWebhookAssinatura(params: {
   authorizationHeader: string;
 }): boolean {
   const segredoAsaas = (process.env.ASAAS_WEBHOOK_TOKEN || "").trim();
+  // O segredo de desenvolvimento só vale FORA da Vercel (máquina local e testes automáticos).
+  // Em qualquer publicação na Vercel, sem segredo configurado, o webhook recusa tudo.
+  const naVercel = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL);
   const segredoHmac = (
     process.env.BILLING_WEBHOOK_SECRET ||
     process.env.STRIPE_WEBHOOK_SECRET ||
     process.env.AUTH_SECRET ||
-    "nkway-segredo-local-dev-troque-em-producao"
+    (naVercel ? "" : "nkway-segredo-local-dev-troque-em-producao")
   ).trim();
 
   // Sem nenhum segredo específico e sem header enviado → bloqueia imediatamente

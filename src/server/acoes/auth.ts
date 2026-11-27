@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { clientes, empresas, fornecedores, produtos, usuarios } from "@/db/schema";
-import { criarSessao, confereSenha, hashSenha, lerSessao } from "@/lib/session";
+import { criarSessao, confereSenha, hashSenha, lerSessao, senhaPrecisaRegravar } from "@/lib/session";
 import { registrarAuditoria } from "@/server/auditoria";
 import { cadeia, texto } from "@/server/tenant";
 import { gerarGtin } from "@/lib/dominio";
@@ -113,6 +113,15 @@ export async function entrar(bruto: unknown): Promise<Resultado> {
     return { ok: false, erro: "E-mail ou senha não conferem." };
   if (usuario.ativo === false)
     return { ok: false, erro: "Este usuário está desativado. Solicite a reativação ao administrador da empresa." };
+  // Senha gravada com um segredo antigo (ex.: antes de AUTH_SECRET existir): regrava com o atual.
+  // Uma falha aqui nunca derruba o login — a senha antiga continua valendo.
+  if (senhaPrecisaRegravar(senha, usuario.senhaHash)) {
+    try {
+      await db.update(usuarios).set({ senhaHash: hashSenha(senha) }).where(eq(usuarios.id, usuario.id));
+    } catch {
+      /* mantém o hash anterior */
+    }
+  }
   await criarSessao({ empresaId: usuario.empresaId, usuarioId: usuario.id });
   await registrarAuditoria({
     empresaId: usuario.empresaId,

@@ -96,18 +96,65 @@ export function novaSenhaAleatoria(bytes = 6) {
   return randomBytes(bytes).toString("base64url");
 }
 
-/** hash de senha com scrypt (sem dependências externas) */
-export function hashSenha(senha: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const hash = createHmac("sha256", `${salt}:${segredo()}`).update(senha).digest("hex");
-  return `v1.${salt}.${hash}`;
+/**
+ * Senhas e o segredo do servidor.
+ *
+ * O hash de senha é um HMAC-SHA256 com sal próprio de cada senha e o segredo do servidor como chave
+ * (formato `v1.<sal>.<hash>`). Como o segredo entra na conta, criar ou trocar `AUTH_SECRET` invalidaria
+ * todas as senhas de uma vez. Para isso não acontecer, a CONFERÊNCIA aceita, nesta ordem:
+ *   1. o segredo atual (`AUTH_SECRET`, ou o padrão de desenvolvimento quando ele não existe);
+ *   2. segredos anteriores listados em `AUTH_SECRET_ANTERIOR` (separados por vírgula) — só para rodízio;
+ *   3. o padrão de desenvolvimento, com o qual as senhas foram gravadas enquanto `AUTH_SECRET` não existia.
+ * A GRAVAÇÃO usa sempre o segredo atual. No login, uma senha conferida por um segredo antigo é regravada
+ * com o atual (ver `senhaPrecisaRegravar`).
+ *
+ * Atenção: depois que `AUTH_SECRET` existir, ele não pode ser apagado nem trocado sem listar o valor
+ * antigo em `AUTH_SECRET_ANTERIOR` — senão as senhas gravadas com ele deixam de conferir.
+ */
+const SEGREDO_LEGADO_SENHAS = "nkway-segredo-local-dev-troque-em-producao";
+
+function segredosParaConferirSenha(): string[] {
+  const anteriores = (process.env.AUTH_SECRET_ANTERIOR || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return Array.from(new Set([segredo(), ...anteriores, SEGREDO_LEGADO_SENHAS]));
 }
 
+function hmacSenha(senha: string, salt: string, chave: string): string {
+  return createHmac("sha256", `${salt}:${chave}`).update(senha).digest("hex");
+}
+
+function mesmoHash(calculado: string, armazenado: string): boolean {
+  const a = Buffer.from(calculado);
+  const b = Buffer.from(armazenado);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Grava a senha com o segredo ATUAL do servidor (formato `v1.<sal>.<hash>`). */
+export function hashSenha(senha: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `v1.${salt}.${hmacSenha(senha, salt, segredo())}`;
+}
+
+/** Confere a senha com o segredo atual e, se preciso, com os anteriores (ver comentário acima). */
 export function confereSenha(senha: string, armazenada: string): boolean {
   const [, salt, hash] = (armazenada || "").split(".");
   if (!salt || !hash) return false;
-  const calc = createHmac("sha256", `${salt}:${segredo()}`).update(senha).digest("hex");
-  const a = Buffer.from(calc);
-  const b = Buffer.from(hash);
-  return a.length === b.length && timingSafeEqual(a, b);
+  let confere = false;
+  for (const chave of segredosParaConferirSenha()) {
+    if (mesmoHash(hmacSenha(senha, salt, chave), hash)) confere = true;
+  }
+  return confere;
+}
+
+/**
+ * `true` quando a senha confere, mas foi gravada com um segredo que não é o atual.
+ * Quem chama deve regravar com `hashSenha(senha)`. Nunca devolve `true` para senha errada.
+ */
+export function senhaPrecisaRegravar(senha: string, armazenada: string): boolean {
+  const [, salt, hash] = (armazenada || "").split(".");
+  if (!salt || !hash) return false;
+  if (mesmoHash(hmacSenha(senha, salt, segredo()), hash)) return false;
+  return confereSenha(senha, armazenada);
 }

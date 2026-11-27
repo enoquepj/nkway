@@ -165,3 +165,33 @@ update nk_usuario set papel = 'financeiro' where id = 'COLE-AQUI-O-ID';  -- ver,
 - **Contrato assinado:** PDF/P7S/P7M/XML até 4 MB. A tela **detecta** assinatura digital, mas **não valida** a cadeia nem a validade jurídica: confira no verificador oficial (ITI ou gov.br) antes de arquivar. O conteúdo é guardado cifrado.
 - **Teste rápido após publicar:** abra `/plataforma` com o desenvolvedor → ficha de uma empresa → anexe um PDF assinado → baixe de volta e confira que é o mesmo arquivo.
 - Não rode `supabase/schema.sql`, `drizzle-kit push --force` nem nada com `DATABASE_URL` para isto.
+
+## Segurança do login: criar `AUTH_SECRET` sem derrubar senhas (27/11/2026)
+
+Situação encontrada em 27/11/2026: a produção não tinha `AUTH_SECRET`. O cookie de login e o token do app eram assinados com o segredo de desenvolvimento que está no código, e os webhooks de assinatura e fiscal aceitavam esse mesmo valor como credencial.
+
+O que mudou no código (7 arquivos):
+
+- `src/lib/session.ts`: `confereSenha` aceita o segredo atual, os listados em `AUTH_SECRET_ANTERIOR` e o segredo de desenvolvimento (com o qual as senhas foram gravadas até aqui). `hashSenha` grava sempre com o segredo atual. Nova função `senhaPrecisaRegravar`. O formato `v1.<sal>.<hash>` não mudou.
+- `src/server/acoes/auth.ts` e `src/server/mobileCore.ts`: no login (web e app), a senha conferida por um segredo antigo é regravada com o atual.
+- `src/server/assinaturaGateway.ts` e `src/server/emissorFiscalCore.ts`: o segredo de desenvolvimento só autentica webhook FORA da Vercel. Na Vercel, sem segredo configurado, o webhook recusa tudo (inclusive HMAC com chave vazia).
+- `src/server/dfeCore.ts` e `src/server/plataformaContratos.ts`: a decifragem tenta o segredo atual e depois os anteriores da cadeia. Criar `AUTH_SECRET`, `DFE_SECRET` ou `PLATAFORMA_CRYPTO_KEY` depois não torna ilegível o A1 ou o contrato já gravado.
+
+Ordem segura:
+
+1. Publicar estes arquivos (commit + push). Sem `AUTH_SECRET`, nada muda para quem usa; os webhooks já passam a recusar o segredo de desenvolvimento.
+2. Só depois, criar `AUTH_SECRET` (Secret, 32 caracteres ou mais) na Vercel e fazer Redeploy. Todos entram de novo uma vez; as senhas continuam valendo.
+
+Regras depois que `AUTH_SECRET` existir:
+
+- Não apagar. As senhas regravadas e o que for cifrado depois dependem dele.
+- Para trocar: criar `AUTH_SECRET_ANTERIOR` com o valor antigo (vários, separados por vírgula), trocar `AUTH_SECRET` e fazer Redeploy.
+- Nunca criar `AUTH_SECRET` com o código anterior a esta mudança no ar: todas as senhas param de conferir.
+
+O que esta mudança NÃO faz (pendências):
+
+- O hash de senha continua sendo HMAC-SHA256 com sal e segredo; não é scrypt nem argon2.
+- Sem `AUTH_SECRET`, cookie e token continuam assinados com o segredo de desenvolvimento (o servidor não se recusa a subir).
+- Senhas, A1 e contratos gravados antes continuam protegidos pelo segredo antigo até serem regravados (login, reenvio do A1, novo envio do contrato).
+
+Validação em 27/11/2026, em banco local descartável: typegen, tsc e build; smoke 65/65; fases 100%; mobile 17 + 12 + 21; plataforma 62 + 28; auditoria de caixa 18; fechamento cego 57; NCM 85; CEST 28; diagnóstico 240/240; ações 172/0; e testes específicos de login web e app, cookie e token forjados, webhooks, remoção e rodízio do segredo.

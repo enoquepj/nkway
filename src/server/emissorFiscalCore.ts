@@ -470,7 +470,13 @@ export function verificarAutenticacaoWebhookFiscal(params: {
   authorizationHeader: string;
 }): boolean {
   const segredoExplicito = (process.env.EMISSOR_WEBHOOK_SECRET || "").trim();
-  const segredoHmac = (segredoExplicito || process.env.AUTH_SECRET || "nkway-segredo-local-dev-troque-em-producao").trim();
+  // O segredo de desenvolvimento só vale FORA da Vercel (máquina local e testes automáticos).
+  const naVercel = Boolean(process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL);
+  const segredoHmac = (
+    segredoExplicito ||
+    process.env.AUTH_SECRET ||
+    (naVercel ? "" : "nkway-segredo-local-dev-troque-em-producao")
+  ).trim();
 
   const bearer = params.authorizationHeader.startsWith("Bearer ")
     ? params.authorizationHeader.slice(7).trim()
@@ -479,6 +485,8 @@ export function verificarAutenticacaoWebhookFiscal(params: {
   if (segredoExplicito && (params.tokenHeader === segredoExplicito || bearer === segredoExplicito)) {
     return true;
   }
+  // Sem nenhum segredo configurado, nada autentica (uma assinatura HMAC com chave vazia não vale).
+  if (!segredoHmac) return false;
   if (bearer && bearer === segredoHmac) return true;
 
   if (params.assinaturaHmacHeader) {

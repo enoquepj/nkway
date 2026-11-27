@@ -13,7 +13,7 @@
 import { and, asc, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { clientes, empresas, pdvConfigs, produtos, usuarios } from "@/db/schema";
-import { confereSenha } from "@/lib/session";
+import { confereSenha, hashSenha, senhaPrecisaRegravar } from "@/lib/session";
 import { ENV_DEV_EMAILS, bloqueioVigente, lerBloqueio, temAcessoPlataforma } from "@/lib/plataforma";
 import { normalizarPerfil, permissoesDoPerfil, rotuloPerfil, type PermissaoAcao } from "@/lib/permissoes";
 import { PDV_IMPRESSAO_PADRAO, sanitizarConfigPdvImpressao, type PdvImpressaoConfig } from "@/lib/pdvImpressao";
@@ -98,6 +98,14 @@ export async function autenticarMobile(bruto: unknown): Promise<ResultadoLogin> 
   const [usuario] = await db.select().from(usuarios).where(eq(usuarios.email, email)).limit(1);
   if (!usuario || !confereSenha(senha, usuario.senhaHash)) return { ok: false, erro: "E-mail ou senha não conferem." };
   if (usuario.ativo === false) return { ok: false, erro: "Este usuário está desativado. Solicite a reativação ao administrador da empresa." };
+  // Mesmo cuidado do login web: senha gravada com um segredo antigo é regravada com o atual.
+  if (senhaPrecisaRegravar(senha, usuario.senhaHash)) {
+    try {
+      await db.update(usuarios).set({ senhaHash: hashSenha(senha) }).where(eq(usuarios.id, usuario.id));
+    } catch {
+      /* mantém o hash anterior */
+    }
+  }
   return { ok: true, usuario };
 }
 

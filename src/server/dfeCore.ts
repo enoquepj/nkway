@@ -29,12 +29,33 @@ const MAX_DOCS_GUARDADOS = 120;
 
 /* ------------------------------------------------ criptografia AES-256-GCM */
 
+const SEGREDO_DFE_PADRAO_DEV = "nkway-dfe-segredo-local-dev-troque-em-producao";
+
+/**
+ * Segredos possíveis para o cofre do A1, do atual para o mais antigo.
+ * O PRIMEIRO cifra; TODOS servem para decifrar. Assim, criar `DFE_SECRET` ou `AUTH_SECRET` depois
+ * (ou trocar `AUTH_SECRET`, listando o antigo em `AUTH_SECRET_ANTERIOR`) não torna ilegível o que
+ * já foi cifrado com o segredo que valia antes.
+ */
+function segredosDoCofre(): string[] {
+  const anteriores = (process.env.AUTH_SECRET_ANTERIOR || "").split(",").map((s) => s.trim());
+  const todos = [process.env.DFE_SECRET, process.env.AUTH_SECRET, ...anteriores, SEGREDO_DFE_PADRAO_DEV];
+  return Array.from(new Set(todos.filter((s): s is string => Boolean(s))));
+}
+
+const chavesDerivadasDoCofre = new Map<string, Buffer>();
+
+function derivarChaveDoCofre(segredo: string): Buffer {
+  let chave = chavesDerivadasDoCofre.get(segredo);
+  if (!chave) {
+    chave = scryptSync(segredo, "nkway.dfe.a1.v1", 32);
+    chavesDerivadasDoCofre.set(segredo, chave);
+  }
+  return chave;
+}
+
 function chaveSimetrica(): Buffer {
-  const segredo =
-    process.env.DFE_SECRET ||
-    process.env.AUTH_SECRET ||
-    "nkway-dfe-segredo-local-dev-troque-em-producao";
-  return scryptSync(segredo, "nkway.dfe.a1.v1", 32);
+  return derivarChaveDoCofre(segredosDoCofre()[0]);
 }
 
 /** Cifra string sensível (senha do A1 ou PFX em base64) com AES-256-GCM autenticado */
@@ -55,10 +76,19 @@ export function decifrarSegredo(cifrado: string): string {
   const iv = Buffer.from(partes[1], "base64url");
   const tag = Buffer.from(partes[2], "base64url");
   const dados = Buffer.from(partes[3], "base64url");
-  const decipher = createDecipheriv("aes-256-gcm", chaveSimetrica(), iv);
-  decipher.setAuthTag(tag);
-  const dec = Buffer.concat([decipher.update(dados), decipher.final()]);
-  return dec.toString("utf8");
+  // Tenta o segredo atual e, se a autenticação falhar, os anteriores (ver segredosDoCofre).
+  let ultimoErro: unknown = new Error("Não foi possível decifrar o segredo.");
+  for (const segredo of segredosDoCofre()) {
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", derivarChaveDoCofre(segredo), iv);
+      decipher.setAuthTag(tag);
+      const dec = Buffer.concat([decipher.update(dados), decipher.final()]);
+      return dec.toString("utf8");
+    } catch (e) {
+      ultimoErro = e;
+    }
+  }
+  throw ultimoErro;
 }
 
 /* ------------------------------------------- diagnóstico de variáveis env */

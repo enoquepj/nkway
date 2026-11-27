@@ -44,9 +44,39 @@ export type ResultadoContrato = { ok: true; aviso: string; contrato: ContratoDto
 const VERSAO_CIFRA = 1;
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
+const SEGREDO_CONTRATO_PADRAO_DEV = "nkway-plataforma-segredo-local-dev-troque-em-producao";
+
+/**
+ * Segredos possíveis para a cifra dos contratos, do atual para o mais antigo.
+ * O PRIMEIRO cifra; TODOS servem para decifrar. Assim, criar `PLATAFORMA_CRYPTO_KEY`, `DFE_SECRET` ou
+ * `AUTH_SECRET` depois (ou trocar `AUTH_SECRET`, listando o antigo em `AUTH_SECRET_ANTERIOR`) não torna
+ * ilegível o contrato que já foi cifrado com o segredo que valia antes.
+ */
+function segredosDoContrato(): string[] {
+  const anteriores = (process.env.AUTH_SECRET_ANTERIOR || "").split(",").map((s) => s.trim());
+  const todos = [
+    process.env.PLATAFORMA_CRYPTO_KEY,
+    process.env.DFE_SECRET,
+    process.env.AUTH_SECRET,
+    ...anteriores,
+    SEGREDO_CONTRATO_PADRAO_DEV,
+  ];
+  return Array.from(new Set(todos.filter((s): s is string => Boolean(s))));
+}
+
+const chavesDerivadasDoContrato = new Map<string, Buffer>();
+
+function derivarChaveDoContrato(segredo: string): Buffer {
+  let derivada = chavesDerivadasDoContrato.get(segredo);
+  if (!derivada) {
+    derivada = scryptSync(segredo, "nkway.plataforma.contrato.v1", 32);
+    chavesDerivadasDoContrato.set(segredo, derivada);
+  }
+  return derivada;
+}
+
 function chave(): Buffer {
-  const segredo = process.env.PLATAFORMA_CRYPTO_KEY || process.env.DFE_SECRET || process.env.AUTH_SECRET || "nkway-plataforma-segredo-local-dev-troque-em-producao";
-  return scryptSync(segredo, "nkway.plataforma.contrato.v1", 32);
+  return derivarChaveDoContrato(segredosDoContrato()[0]);
 }
 
 /** [versão(1)] [iv(12)] [tag(16)] [conteúdo cifrado]. O AAD amarra o blob à empresa e ao contrato. */
@@ -60,14 +90,18 @@ export function cifrarContrato(conteudo: Buffer, empresaId: string, contratoId: 
 
 export function decifrarContrato(blob: Buffer, empresaId: string, contratoId: string): Buffer {
   if (blob.length < 30 || blob[0] !== VERSAO_CIFRA) throw new Error("Contrato em formato desconhecido.");
-  const dec = createDecipheriv("aes-256-gcm", chave(), blob.subarray(1, 13));
-  dec.setAAD(Buffer.from(`${empresaId}:${contratoId}`));
-  dec.setAuthTag(blob.subarray(13, 29));
-  try {
-    return Buffer.concat([dec.update(blob.subarray(29)), dec.final()]);
-  } catch {
-    throw new Error("Não foi possível decifrar o contrato (chave diferente ou arquivo adulterado).");
+  // Tenta o segredo atual e, se a autenticação falhar, os anteriores (ver segredosDoContrato).
+  for (const segredo of segredosDoContrato()) {
+    try {
+      const dec = createDecipheriv("aes-256-gcm", derivarChaveDoContrato(segredo), blob.subarray(1, 13));
+      dec.setAAD(Buffer.from(`${empresaId}:${contratoId}`));
+      dec.setAuthTag(blob.subarray(13, 29));
+      return Buffer.concat([dec.update(blob.subarray(29)), dec.final()]);
+    } catch {
+      /* tenta o próximo segredo */
+    }
   }
+  throw new Error("Não foi possível decifrar o contrato (chave diferente ou arquivo adulterado).");
 }
 
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
