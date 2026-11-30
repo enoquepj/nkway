@@ -18,6 +18,7 @@ import { hojeISO, mascaraDocumento, moeda, planoById, soDigitos, somaDias } from
 import {
   cancelarAssinaturaNoGateway,
   criarFaturaCicloRenovacao,
+  diagnosticoGatewayServidor,
   processarEventoWebhookAssinatura,
   provisionarAssinaturaNoGateway,
 } from "@/server/assinaturaGateway";
@@ -145,7 +146,8 @@ export async function contratarAssinaturaCnpj(bruto: {
       .where(eq(assinaturaFaturas.empresaId, empresaId));
     const numeroFatura = Number(ultFatura?.n ?? 0) + 1;
 
-    // Encerra assinaturas anteriores em aberto desta empresa antes de abrir o novo contrato
+    // Contratos anteriores em aberto desta empresa. Eles só são encerrados DEPOIS que o gateway aceitar o novo:
+    // se a cobrança nova falhar, o contrato atual continua exatamente como estava.
     const anteriores = await db
       .select()
       .from(assinaturas)
@@ -155,26 +157,6 @@ export async function contratarAssinaturaCnpj(bruto: {
           inArray(assinaturas.status, ["ativa", "aguardando_pagamento", "inadimplente"]),
         ),
       );
-
-    for (const ant of anteriores) {
-      await cancelarAssinaturaNoGateway({
-        gateway: ant.gateway,
-        gatewaySubscriptionId: ant.gatewaySubscriptionId || "",
-      });
-      await db
-        .update(assinaturas)
-        .set({
-          status: "cancelada",
-          canceladaEm: new Date(),
-          motivoCancelamento: `Substituída por contratação do plano ${preco.planoNome} (${ciclo})`,
-          atualizadoEm: new Date(),
-        })
-        .where(eq(assinaturas.id, ant.id));
-      await db
-        .update(assinaturaFaturas)
-        .set({ status: "cancelada" })
-        .where(and(eq(assinaturaFaturas.assinaturaId, ant.id), eq(assinaturaFaturas.status, "pendente")));
-    }
 
     const gw = await provisionarAssinaturaNoGateway({
       empresaId,
@@ -193,60 +175,99 @@ export async function contratarAssinaturaCnpj(bruto: {
     const jaPaga = gw.faturaStatus === "paga";
     const proximoVencimento = jaPaga ? calcularProximoVencimento(hoje, ciclo) : vencimentoFatura;
 
-    const [novaAssinatura] = await db
-      .insert(assinaturas)
-      .values({
-        empresaId,
-        cnpj: cnpj14,
-        razaoSocial,
-        emailCobranca,
-        planoId,
-        ciclo,
-        formaPagamento: forma,
-        valorCiclo: preco.valorCiclo,
-        status: jaPaga ? "ativa" : "aguardando_pagamento",
-        gateway: gw.gateway,
-        gatewayCustomerId: gw.customerId,
-        gatewaySubscriptionId: gw.subscriptionId,
-        cartaoBandeira,
-        cartaoUltimos4,
-        proximoVencimento,
-        cancelarAoFimDoCiclo: false,
-      })
-      .returning({ id: assinaturas.id });
+    // Banco: encerra os contratos anteriores e grava o novo de uma vez só (transação). Se algo falhar, nada muda.
+    let novaAssinatura: { id: string };
+    let novaFatura: { id: string };
+    try {
+      const gravado = await db.transaction(async (tx) => {
+        for (const ant of anteriores) {
+          await tx
+            .update(assinaturas)
+            .set({
+              status: "cancelada",
+              canceladaEm: new Date(),
+              motivoCancelamento: `Substituída por contratação do plano ${preco.planoNome} (${ciclo})`,
+              atualizadoEm: new Date(),
+            })
+            .where(eq(assinaturas.id, ant.id));
+          await tx
+            .update(assinaturaFaturas)
+            .set({ status: "cancelada" })
+            .where(and(eq(assinaturaFaturas.assinaturaId, ant.id), eq(assinaturaFaturas.status, "pendente")));
+        }
 
-    const [novaFatura] = await db
-      .insert(assinaturaFaturas)
-      .values({
-        empresaId,
-        assinaturaId: novaAssinatura.id,
-        numero: numeroFatura,
-        cnpj: cnpj14,
-        planoId,
-        ciclo,
-        competencia: vencimentoFatura.slice(0, 7),
-        valor: preco.valorCiclo,
-        formaPagamento: forma,
-        status: gw.faturaStatus,
-        vencimento: vencimentoFatura,
-        pagoEm: jaPaga ? new Date() : null,
-        gateway: gw.gateway,
-        gatewayPaymentId: gw.paymentId,
-        checkoutUrl: gw.checkoutUrl,
-        pixPayload: gw.pixPayload,
-        linhaDigitavel: gw.linhaDigitavel,
-        nsuAutorizacao: gw.nsuAutorizacao,
-      })
-      .returning({ id: assinaturaFaturas.id });
+        const [assinaturaCriada] = await tx
+          .insert(assinaturas)
+          .values({
+            empresaId,
+            cnpj: cnpj14,
+            razaoSocial,
+            emailCobranca,
+            planoId,
+            ciclo,
+            formaPagamento: forma,
+            valorCiclo: preco.valorCiclo,
+            status: jaPaga ? "ativa" : "aguardando_pagamento",
+            gateway: gw.gateway,
+            gatewayCustomerId: gw.customerId,
+            gatewaySubscriptionId: gw.subscriptionId,
+            cartaoBandeira,
+            cartaoUltimos4,
+            proximoVencimento,
+            cancelarAoFimDoCiclo: false,
+          })
+          .returning({ id: assinaturas.id });
 
-    // Atualiza CNPJ formatado da empresa caso tenha sido regularizado e ativa o plano se pago
-    await db
-      .update(empresas)
-      .set({
-        cnpj: mascaraDocumento(cnpj14),
-        ...(jaPaga ? { plano: planoId, assinaturaPagoEm: hoje, trialUntil: null } : {}),
-      })
-      .where(eq(empresas.id, empresaId));
+        const [faturaCriada] = await tx
+          .insert(assinaturaFaturas)
+          .values({
+            empresaId,
+            assinaturaId: assinaturaCriada.id,
+            numero: numeroFatura,
+            cnpj: cnpj14,
+            planoId,
+            ciclo,
+            competencia: vencimentoFatura.slice(0, 7),
+            valor: preco.valorCiclo,
+            formaPagamento: forma,
+            status: gw.faturaStatus,
+            vencimento: vencimentoFatura,
+            pagoEm: jaPaga ? new Date() : null,
+            gateway: gw.gateway,
+            gatewayPaymentId: gw.paymentId,
+            checkoutUrl: gw.checkoutUrl,
+            pixPayload: gw.pixPayload,
+            linhaDigitavel: gw.linhaDigitavel,
+            nsuAutorizacao: gw.nsuAutorizacao,
+          })
+          .returning({ id: assinaturaFaturas.id });
+
+        // Atualiza CNPJ formatado da empresa caso tenha sido regularizado e ativa o plano se pago
+        await tx
+          .update(empresas)
+          .set({
+            cnpj: mascaraDocumento(cnpj14),
+            ...(jaPaga ? { plano: planoId, assinaturaPagoEm: hoje, trialUntil: null } : {}),
+          })
+          .where(eq(empresas.id, empresaId));
+
+        return { assinaturaCriada, faturaCriada };
+      });
+      novaAssinatura = gravado.assinaturaCriada;
+      novaFatura = gravado.faturaCriada;
+    } catch (e) {
+      // O banco recusou depois de o gateway aceitar: desfaz no gateway o contrato recém-criado.
+      await cancelarAssinaturaNoGateway({ gateway: gw.gateway, gatewaySubscriptionId: gw.subscriptionId });
+      throw e;
+    }
+
+    // Só agora encerra, no gateway, os contratos que foram substituídos.
+    for (const ant of anteriores) {
+      await cancelarAssinaturaNoGateway({
+        gateway: ant.gateway,
+        gatewaySubscriptionId: ant.gatewaySubscriptionId || "",
+      });
+    }
 
     await registrarAuditoria({
       empresaId,
@@ -292,6 +313,15 @@ export async function confirmarPagamentoSandbox(bruto: { faturaId?: string }): P
     const input = corpo<{ faturaId?: string }>(bruto);
     const faturaId = texto(input.faturaId);
     if (!faturaId) return { ok: false, erro: "Informe a fatura a ser liquidada." };
+
+    // A confirmação manual só existe no modo de homologação (sem gateway configurado). Com um gateway real ligado,
+    // uma fatura antiga do modo de homologação não pode ser quitada sem pagamento.
+    if (diagnosticoGatewayServidor().provedor !== "sandbox") {
+      return {
+        ok: false,
+        erro: "A confirmação manual vale só no modo de homologação. O gateway de pagamento real está ativo: faça uma nova contratação para gerar a cobrança.",
+      };
+    }
 
     const [fat] = await db
       .select()

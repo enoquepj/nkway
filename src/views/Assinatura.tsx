@@ -250,7 +250,7 @@ export function PainelAssinatura({
           <Button tamanho="sm" variante="secundario" onClick={() => setFaturaAbertaId(f.id)}>
             {f.status === "pendente" ? "Pagar / 2ª via" : "Comprovante"}
           </Button>
-          {podeGerenciar && f.status === "pendente" && f.gateway === "sandbox" && (
+          {podeGerenciar && f.status === "pendente" && f.gateway === "sandbox" && !dados.gateway.modoLive && (
             <Button
               tamanho="sm"
               variante="suave"
@@ -344,7 +344,7 @@ export function PainelAssinatura({
             <Button tamanho="sm" variante="secundario" onClick={() => setFaturaAbertaId(faturaPendenteAtiva.id)}>
               Abrir QR Code / Boleto
             </Button>
-            {podeGerenciar && faturaPendenteAtiva.gateway === "sandbox" && (
+            {podeGerenciar && faturaPendenteAtiva.gateway === "sandbox" && !dados.gateway.modoLive && (
               <Button
                 tamanho="sm"
                 disabled={ocupado}
@@ -823,7 +823,7 @@ export function PainelAssinatura({
           faturaAberta && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                {podeGerenciar && faturaAberta.status === "pendente" && faturaAberta.gateway === "sandbox" && (
+                {podeGerenciar && faturaAberta.status === "pendente" && faturaAberta.gateway === "sandbox" && !dados.gateway.modoLive && (
                   <Button
                     variante="suave"
                     icone="check"

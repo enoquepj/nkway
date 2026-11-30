@@ -195,3 +195,31 @@ O que esta mudança NÃO faz (pendências):
 - Senhas, A1 e contratos gravados antes continuam protegidos pelo segredo antigo até serem regravados (login, reenvio do A1, novo envio do contrato).
 
 Validação em 27/11/2026, em banco local descartável: typegen, tsc e build; smoke 65/65; fases 100%; mobile 17 + 12 + 21; plataforma 62 + 28; auditoria de caixa 18; fechamento cego 57; NCM 85; CEST 28; diagnóstico 240/240; ações 172/0; e testes específicos de login web e app, cookie e token forjados, webhooks, remoção e rodízio do segredo.
+
+## Assinatura com o Asaas: configuração e correções (28/11/2026)
+
+Configuração conferida em 28/11/2026, com o Asaas de teste:
+
+- Variáveis na Vercel (Produção): `ASAAS_API_KEY`, `ASAAS_AMBIENTE` e `ASAAS_WEBHOOK_TOKEN`.
+- `ASAAS_AMBIENTE` aceita só a palavra `sandbox`. Qualquer outro valor, ou a variável ausente, significa produção. Chave e ambiente têm de ser do mesmo lado: chave `$aact_hmlg_` com `sandbox`; chave `$aact_prod_` sem a variável.
+- Webhook no Asaas: `https://nkway.com.br/api/assinatura/webhook`, token igual ao `ASAAS_WEBHOOK_TOKEN`, eventos `PAYMENT_CONFIRMED`, `PAYMENT_RECEIVED`, `PAYMENT_OVERDUE` e `SUBSCRIPTION_DELETED`. Sandbox e produção são contas separadas no Asaas: o webhook precisa existir nas duas.
+- Teste de ponta a ponta feito em 28/11/2026 na empresa demo: a contratação por boleto criou a cobrança no Asaas de teste; a confirmação do recebimento no Asaas chegou pelo webhook, quitou a fatura e ativou o contrato.
+
+O que mudou no código (4 arquivos):
+
+- `src/server/acoes/assinatura.ts`, `contratarAssinaturaCnpj`: o gateway é chamado ANTES de encerrar o contrato anterior. O encerramento do anterior e a gravação do novo ficam em uma transação. Se o gateway recusar, nada muda; se o banco falhar depois, o contrato recém-criado no gateway é desfeito. Os contratos substituídos só são excluídos no gateway depois que o novo está gravado.
+- `src/server/acoes/assinatura.ts`, `confirmarPagamentoSandbox`: só funciona no modo de homologação (sem chave de gateway). Com gateway real ligado, recusa.
+- `src/views/Assinatura.tsx`: o botão "Simular webhook pago" some quando há gateway real.
+- `src/server/assinaturaGateway.ts`, `processarEventoWebhookAssinatura`: `SUBSCRIPTION_DELETED` de um contrato que este sistema já encerrou (substituído, cancelado ou com cancelamento agendado para o fim do ciclo) e `PAYMENT_OVERDUE` de contrato cancelado são ignorados. Antes, a exclusão que o próprio sistema fazia no gateway voltava como aviso e rebaixava a empresa para o MEI Start.
+- `src/app/api/assinatura/webhook/route.ts`: aviso autêntico que não corresponde a nenhuma assinatura deste sistema responde 200 com `ignorado: true` (antes, 422). Com 15 falhas seguidas o Asaas interrompe a fila.
+
+Pendências conhecidas (não tratadas aqui):
+
+- Renovação: a cobrança do segundo mês em diante é criada pelo Asaas e não vira fatura no sistema; o pagamento dela não prorroga `proximo_vencimento`.
+- Não há regra automática para fim do trial, inadimplência ou fim do ciclo: `trial_until`, a situação `inadimplente` e `cancelar_ao_fim_do_ciclo` não bloqueiam nem rebaixam ninguém sozinhos. Com esta mudança, o contrato com cancelamento agendado permanece ativo até existir essa rotina.
+- `PAYMENT_CONFIRMED` de um contrato já cancelado ainda reativa esse contrato.
+- A empresa demo é pública e pode contratar: impedir antes de usar a chave de produção do Asaas.
+- Contratos ativados no modo de homologação (gateway `sandbox`) antes de 28/11/2026 continuam ativos sem cobrança: revisar antes de abrir para clientes.
+- Sem `ASAAS_API_KEY`, o sistema volta ao modo de homologação, que aprova cartão na hora: não remover a chave em produção.
+
+Validação em 28/11/2026, em banco local descartável: typegen, tsc e build; smoke 65/65; fases 100%; mobile 17 + 12 + 21; plataforma 62 + 28; diagnóstico 240/240; ações 172/0; e 12 verificações específicas da assinatura, executadas no código anterior (defeitos reproduzidos) e no novo (corrigidos). O caminho com o Asaas de verdade não foi executado nesses testes (sem a chave): foi coberto pelo modo de homologação e por uma chave inválida, que faz o Asaas recusar.

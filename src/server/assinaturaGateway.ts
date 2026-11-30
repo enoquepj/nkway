@@ -464,6 +464,17 @@ export async function processarEventoWebhookAssinatura(
 
   const hoje = hojeISO();
 
+  // Contrato que este sistema já encerrou (substituído por outro, cancelado pelo cliente ou com cancelamento
+  // agendado para o fim do ciclo): a exclusão no gateway foi pedida por nós mesmos. O aviso que volta do gateway
+  // não pode rebaixar o plano da empresa nem reabrir o contrato — a empresa pode já ter um contrato novo.
+  const encerradoPorEsteSistema = assinatura.status === "cancelada" || assinatura.cancelarAoFimDoCiclo === true;
+  if (
+    (ev.evento === "SUBSCRIPTION_DELETED" && encerradoPorEsteSistema) ||
+    (ev.evento === "PAYMENT_OVERDUE" && assinatura.status === "cancelada")
+  ) {
+    return { ok: true, acaoAplicada: "ignorado_contrato_encerrado", faturaId: fatura?.id, assinaturaId: assinatura.id };
+  }
+
   if (ev.evento === "PAYMENT_CONFIRMED" || ev.evento === "PAYMENT_RECEIVED") {
     if (fatura && fatura.status === "paga" && assinatura.status === "ativa") {
       return { ok: true, acaoAplicada: "idempotente_ja_paga", faturaId: fatura.id, assinaturaId: assinatura.id };

@@ -81,7 +81,10 @@ export async function POST(req: NextRequest) {
   });
 
   if (!resultado.ok) {
-    return NextResponse.json(resultado, { status: 422 });
+    // Aviso autêntico que não corresponde a nenhuma assinatura ou fatura deste sistema (ex.: cobrança criada direto
+    // no painel do gateway). Nada é alterado. Responde 200 para o gateway não contar falha: com 15 falhas seguidas
+    // o Asaas interrompe a fila, e os avisos de pagamento de todos os clientes param de chegar.
+    return NextResponse.json({ ok: true, ignorado: true, motivo: resultado.erro });
   }
 
   return NextResponse.json(resultado);
