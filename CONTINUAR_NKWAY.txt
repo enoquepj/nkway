@@ -66,3 +66,13 @@ AO FINAL:
 - Depois do deploy, comparar o SHA do novo commit com `/api/versao` (health primeiro).
 
 PENDENTE LOCAL (opcional, não publicado): `scripts/APLICAR_PACOTE.cmd` e `scripts/aplicar-pacote-mobile.mjs` — utilitários de dois cliques/Node para copiar o pacote baixado para o repositório local do PC (criam diretórios, copiam, conferem e contam; nunca tocam em `package.json`/lock/`.env`). Não fazem parte do núcleo; podem ser publicados ou descartados.
+
+
+ENTREGA DE ARQUIVOS DO SANDBOX (LEIA ANTES DE ENVIAR PACOTE):
+- O caminho `/mnt/data` não está montado nesta plataforma; não tente criá-lo.
+- Coloque os arquivos em `downloads/` na raiz do projeto do sandbox antes de usar o botão **Download** do topo. O botão exporta um snapshot; clique novamente depois de qualquer atualização.
+- Sempre inclua fontes com as extensões nativas (`.ts`/`.mjs`) em `downloads/`, além de ZIP quando houver. O exportador pode deixar o ZIP binário de fora; o fallback é copiar o fonte incluído na pasta.
+- Se o código `.ts` empacotado quebrar o typecheck do sandbox, exclua `downloads/**/*.ts` somente no `tsconfig.json` do sandbox. Não leve essa alteração ao repo ERP.
+- Um link `*.e2b.app` pode dar 403 fora do Preview autenticado devido ao cabeçalho `e2b-traffic-access-token`; abra pelo ícone de olho/Preview.
+- Não colocar arquivo de entrega em `public/` nem compartilhar/exportar `.env*`, tokens ou o workspace completo. Copiar apenas os caminhos explicitamente listados para `nkway-main`.
+- Para esta plataforma, o procedimento validado foi: projeto-root `downloads/` + fonte com extensão correta + novo Download do workspace. O diretório `/mnt/data` não está acessível.

@@ -188,3 +188,16 @@ Assim a próxima configuração futura parte **sempre** do repositório, não da
 2. **Etapa 2 no main (`bf2931d`):** CEST como referência local por empresa (`nk_catalogo_cest`, proveniência declarada); CONFAZ só publica em PDF, sem fonte estruturada adotada, sem seleção automática. Guia em `FISCAL_PRODUTOS.md`; item 41.
 3. **Etapa 3 no main (`bf2931d`):** perfil no cadastro com seleção ≠ aplicação, prévia antes/depois e NCM/CEST preservados por padrão. Históricos não apagados. Guia em `FISCAL_PRODUTOS.md`; item 41.
 4. **Etapa 4 geral pendente:** aceite contábil + homologação SEFAZ/provedor + chaves live. As suítes por etapa não são homologação fiscal integral. Produção comprovada no commit (`a16fe24`/`production`); sem teste autenticado fiscal nesta sessão; nenhum segredo alterado.
+
+
+## 8. Entrega de arquivos do sandbox (2026-12-01)
+
+Procedimento permanente para conversas que gerem arquivos destinados ao PC da usuária:
+
+- O sandbox desta plataforma não monta `/mnt/data` (criar a pasta retorna `Permission denied`). Não insistir nesse caminho.
+- Colocar artefatos na pasta raiz `downloads/` do projeto de preview. O botão **Download** no topo exporta um snapshot do workspace; depois de adicionar/atualizar arquivos, clicar Download novamente — um pacote antigo não se atualiza.
+- O exportador pode omitir ZIP binário. Além do ZIP, manter uma cópia dos arquivos-fonte com extensão nativa (`.ts`, `.mjs`, `.md`, `.txt`) sob `downloads/`, com caminhos descritos em `downloads/LEIA-ME-ETAPA-1.md`. Assim a usuária consegue copiar o fonte mesmo se o ZIP não vier.
+- Como o sandbox inclui `**/*.ts` no typecheck, excluir `downloads/**/*.ts` apenas no `tsconfig.json` do sandbox para evitar compilar os fontes empacotados contra o schema errado. **Nunca copiar essa exclusão para o `tsconfig.json` do ERP real.**
+- A rota de download do preview pode responder 403 quando o domínio `*.e2b.app` é aberto fora da prévia: falta o cabeçalho `e2b-traffic-access-token`. Tentar pela aba Preview autenticada (ícone de olho). Não tratar como ZIP corrompido.
+- Não usar `public/` para artefatos de entrega (seriam assets publicados). Não compartilhar/publicar o export completo: pode conter `.env*`; extrair localmente e copiar só os arquivos listados.
+- O `CONTINUAR_NKWAY.txt` atual cita `scripts/APLICAR_PACOTE.cmd` e `scripts/aplicar-pacote-mobile.mjs` como ferramentas locais opcionais; elas não resolvem o 403 do preview e não substituem a pasta `downloads/`.
