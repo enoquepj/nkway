@@ -8,7 +8,6 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { assinaturaFaturas, assinaturas, empresas } from "@/db/schema";
 import {
-  calcularPrecoAssinatura,
   calcularProximoVencimento,
   gerarLinhaDigitavelBoleto,
   gerarPayloadPixEmv,
@@ -611,21 +610,30 @@ export async function criarFaturaCicloRenovacao(assinaturaId: string, empresaId:
   const proximoNumero = existentes.reduce((m, f) => Math.max(m, f.numero), 0) + 1;
   const ciclo = (ass.ciclo === "anual" ? "anual" : "mensal") as CicloAssinatura;
   const forma = (ass.formaPagamento as FormaAssinatura) || "pix";
-  const calc = calcularPrecoAssinatura(ass.planoId, ciclo);
+  // A renovação respeita o valor aceito quando este contrato foi criado.
+  // Nunca recalcule pelo catálogo atual: uma correção de tabela vale só para
+  // novas contratações. Se o snapshot estiver ausente/inválido, falhe fechado
+  // e não gere cobrança até o financeiro revisar o contrato/histórico.
+  const valorCicloContratado = Number(ass.valorCiclo);
+  if (!Number.isFinite(valorCicloContratado) || valorCicloContratado <= 0) {
+    throw new Error(
+      "Valor contratado ausente ou inválido. Nenhuma renovação foi gerada; revise o contrato e o histórico de faturas antes de cobrar.",
+    );
+  }
   const vencimento = somaDias(hojeISO(), forma === "boleto" ? 3 : 1);
   const competencia = vencimento.slice(0, 7);
 
   const pixPayload =
     forma === "pix"
       ? gerarPayloadPixEmv({
-          valor: calc.valorCiclo,
+          valor: valorCicloContratado,
           txid: `NK${proximoNumero}${ass.cnpj.slice(0, 8)}`,
         })
       : "";
   const linhaDigitavel =
     forma === "boleto"
       ? gerarLinhaDigitavelBoleto({
-          valor: calc.valorCiclo,
+          valor: valorCicloContratado,
           vencimentoIso: vencimento,
           nossoNumero: proximoNumero * 1000 + Number(ass.cnpj.slice(-3)),
         })
@@ -642,7 +650,7 @@ export async function criarFaturaCicloRenovacao(assinaturaId: string, empresaId:
       planoId: ass.planoId,
       ciclo,
       competencia,
-      valor: calc.valorCiclo,
+      valor: valorCicloContratado,
       formaPagamento: forma,
       status: pagaCartao ? "paga" : "pendente",
       vencimento,
