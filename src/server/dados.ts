@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
+import { listarPrecosAssinaturaVigentes, type PrecoCatalogoAssinatura } from "@/server/assinaturaPrecos";
 import {
   assinaturaFaturas,
   assinaturas,
@@ -1391,6 +1392,8 @@ export type AssinaturaPainelDto = {
     limiteProdutos: number;
     limiteUsuarios: number;
   };
+  /** Catálogo público vigente para novos contratos; não substitui o snapshot do contrato ativo. */
+  catalogoPrecos: Record<string, PrecoCatalogoAssinatura>;
   trialDias: number | null;
   assinaturaPagoEm: string;
   uso: {
@@ -1433,6 +1436,7 @@ export async function obterPainelAssinatura(empresaId: string): Promise<Assinatu
       .where(and(eq(usuarios.empresaId, empresaId), eq(usuarios.ativo, true))),
   ]);
 
+  const catalogoPrecos = await listarPrecosAssinaturaVigentes();
   const cfgPlano = planoById(emp?.plano);
   const dias = diasAteTrial(emp?.trialUntil);
   const trialDias = emp?.trialUntil && Number.isFinite(dias) ? Math.max(0, dias) : null;
@@ -1493,10 +1497,11 @@ export async function obterPainelAssinatura(empresaId: string): Promise<Assinatu
     planoAtual: {
       id: cfgPlano.id,
       nome: cfgPlano.nome,
-      preco: cfgPlano.preco,
+      preco: catalogoPrecos[cfgPlano.id]?.precoMensal ?? cfgPlano.preco,
       limiteProdutos: cfgPlano.limiteProdutos,
       limiteUsuarios: cfgPlano.limiteUsuarios,
     },
+    catalogoPrecos,
     trialDias,
     assinaturaPagoEm: iso(emp?.assinaturaPagoEm),
     uso: {

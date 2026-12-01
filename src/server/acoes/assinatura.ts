@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { assinaturaFaturas, assinaturas, empresas, produtos, usuarios } from "@/db/schema";
 import {
   calcularPrecoAssinatura,
+  calcularPrecoAssinaturaComCatalogo,
   calcularProximoVencimento,
   detectarBandeiraCartao,
   planoPagoValido,
@@ -22,6 +23,7 @@ import {
   processarEventoWebhookAssinatura,
   provisionarAssinaturaNoGateway,
 } from "@/server/assinaturaGateway";
+import { obterPrecoAssinaturaVigente } from "@/server/assinaturaPrecos";
 import { registrarAuditoria } from "@/server/auditoria";
 import { comoErro, corpo, exigirPermissao, logico, texto } from "@/server/tenant";
 
@@ -65,6 +67,7 @@ export async function contratarAssinaturaCnpj(bruto: {
   cartaoTitular?: string;
   cartaoValidade?: string;
   cartaoCvv?: string;
+  precoId?: string;
 }): Promise<ResultadoAssinatura> {
   try {
     const { empresaId, empresa, usuario } = await exigirPermissao("config.gerenciar");
@@ -79,6 +82,7 @@ export async function contratarAssinaturaCnpj(bruto: {
       cartaoTitular?: string;
       cartaoValidade?: string;
       cartaoCvv?: string;
+  precoId?: string;
     }>(bruto);
 
     const planoId = texto(input.planoId);
@@ -136,7 +140,22 @@ export async function contratarAssinaturaCnpj(bruto: {
       cartaoUltimos4 = numLimpo.slice(-4);
     }
 
-    const preco = calcularPrecoAssinatura(planoId, ciclo);
+    // Novas contratações usam a versão vigente do catálogo; contratos antigos
+    // continuam no snapshot `valorCiclo` e não são tocados por correções de tabela.
+    const precoIdEnviado = texto(input.precoId);
+    if (!precoIdEnviado) {
+      return { ok: false, erro: "Atualize a tela e revise o preço vigente antes de contratar." };
+    }
+    const precoCatalogo = await obterPrecoAssinaturaVigente(planoId);
+    if (precoIdEnviado !== precoCatalogo.id) {
+      return { ok: false, erro: "O preço do plano mudou enquanto o checkout estava aberto. Atualize a tela e confirme o novo valor antes de contratar." };
+    }
+    const preco = calcularPrecoAssinaturaComCatalogo(
+      planoId,
+      ciclo,
+      precoCatalogo.precoMensal,
+      precoCatalogo.descontoAnualPct,
+    );
     const hoje = hojeISO();
     const vencimentoFatura = forma === "cartao" ? hoje : somaDias(hoje, forma === "boleto" ? 3 : 1);
 
@@ -207,6 +226,7 @@ export async function contratarAssinaturaCnpj(bruto: {
             ciclo,
             formaPagamento: forma,
             valorCiclo: preco.valorCiclo,
+            precoId: precoCatalogo.id,
             status: jaPaga ? "ativa" : "aguardando_pagamento",
             gateway: gw.gateway,
             gatewayCustomerId: gw.customerId,
@@ -229,6 +249,7 @@ export async function contratarAssinaturaCnpj(bruto: {
             ciclo,
             competencia: vencimentoFatura.slice(0, 7),
             valor: preco.valorCiclo,
+            precoId: precoCatalogo.id,
             formaPagamento: forma,
             status: gw.faturaStatus,
             vencimento: vencimentoFatura,
@@ -282,6 +303,9 @@ export async function contratarAssinaturaCnpj(bruto: {
         ciclo,
         formaPagamento: forma,
         valorCiclo: preco.valorCiclo,
+        precoId: precoCatalogo.id,
+        precoMensalCatalogo: precoCatalogo.precoMensal,
+        descontoAnualPct: precoCatalogo.descontoAnualPct,
         gateway: gw.gateway,
         statusInicial: jaPaga ? "ativa" : "aguardando_pagamento",
         cartaoFinal: cartaoUltimos4 || null,

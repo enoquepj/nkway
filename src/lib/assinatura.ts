@@ -42,10 +42,7 @@ export const ROTULO_STATUS_FATURA: Record<
 /** Desconto comercial de 20% para contratação no ciclo anual */
 export const DESCONTO_ANUAL_PCT = 20;
 
-export function calcularPrecoAssinatura(
-  planoId: string,
-  ciclo: CicloAssinatura,
-): {
+export type CalculoPrecoAssinatura = {
   planoId: string;
   planoNome: string;
   precoBaseMensal: number;
@@ -53,9 +50,22 @@ export function calcularPrecoAssinatura(
   valorCiclo: number;
   economiaAnual: number;
   diasCiclo: number;
-} {
+};
+
+/** Calcula a oferta usando uma versão explícita do catálogo (para novas contratações). */
+export function calcularPrecoAssinaturaComCatalogo(
+  planoId: string,
+  ciclo: CicloAssinatura,
+  precoMensal: number,
+  descontoAnualPct: number,
+): CalculoPrecoAssinatura {
   const plano = planoById(planoId);
-  const base = round2(plano.preco);
+  const preco = Number(precoMensal);
+  const desconto = Number(descontoAnualPct);
+  if (!Number.isFinite(preco) || preco < 0) throw new Error("Preço mensal inválido no catálogo.");
+  if (!Number.isFinite(desconto) || desconto < 0 || desconto > 100) throw new Error("Desconto anual inválido no catálogo.");
+
+  const base = round2(preco);
   if (base <= 0) {
     return {
       planoId: plano.id,
@@ -68,7 +78,7 @@ export function calcularPrecoAssinatura(
     };
   }
   if (ciclo === "anual") {
-    const mensalEq = round2(base * (1 - DESCONTO_ANUAL_PCT / 100));
+    const mensalEq = round2(base * (1 - desconto / 100));
     const valorAnual = round2(mensalEq * 12);
     const economia = round2(base * 12 - valorAnual);
     return {
@@ -90,6 +100,15 @@ export function calcularPrecoAssinatura(
     economiaAnual: 0,
     diasCiclo: 30,
   };
+}
+
+/** Compatibilidade para relatórios/contratos existentes: usa os valores-base estáticos. */
+export function calcularPrecoAssinatura(
+  planoId: string,
+  ciclo: CicloAssinatura,
+): CalculoPrecoAssinatura {
+  const plano = planoById(planoId);
+  return calcularPrecoAssinaturaComCatalogo(planoId, ciclo, plano.preco, DESCONTO_ANUAL_PCT);
 }
 
 export function calcularProximoVencimento(baseIso: string | null | undefined, ciclo: CicloAssinatura): string {

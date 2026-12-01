@@ -26,7 +26,7 @@ import {
   FORMAS_ASSINATURA,
   ROTULO_STATUS_ASSINATURA,
   ROTULO_STATUS_FATURA,
-  calcularPrecoAssinatura,
+  calcularPrecoAssinaturaComCatalogo,
   type CicloAssinatura,
   type FormaAssinatura,
   type StatusFaturaAssinatura,
@@ -124,9 +124,15 @@ export function PainelAssinatura({
 
   async function confirmarCheckout() {
     if (!planoCheckout) return;
+    const precoId = dados.catalogoPrecos[planoCheckout]?.id;
+    if (!precoId) {
+      toast("Preço vigente indisponível. Atualize a tela antes de contratar.", "erro");
+      return;
+    }
     setOcupado(true);
     const r = await contratarAssinaturaCnpj({
       planoId: planoCheckout,
+      precoId,
       ciclo: cicloCheckout,
       formaPagamento: formaCheckout,
       cnpj: cnpjCheckout,
@@ -169,7 +175,16 @@ export function PainelAssinatura({
       ? Math.min(100, (dados.uso.usuariosAtivos / dados.planoAtual.limiteUsuarios) * 100)
       : 0;
 
-  const precoCheckout = planoCheckout ? calcularPrecoAssinatura(planoCheckout, cicloCheckout) : null;
+  const precoCatalogoCheckout = planoCheckout ? dados.catalogoPrecos[planoCheckout] ?? null : null;
+  const precoCheckout =
+    planoCheckout && precoCatalogoCheckout
+      ? calcularPrecoAssinaturaComCatalogo(
+          planoCheckout,
+          cicloCheckout,
+          precoCatalogoCheckout.precoMensal,
+          precoCatalogoCheckout.descontoAnualPct,
+        )
+      : null;
   const faturaPendenteAtiva = dados.faturas.find((f) => f.status === "pendente") ?? null;
 
   const colunasFaturas: Coluna<AssinaturaFaturaDto>[] = [
@@ -367,13 +382,14 @@ export function PainelAssinatura({
           rotulo="Plano em vigor"
           valor={dados.planoAtual.nome}
           detalhe={
-            dados.planoAtual.preco > 0
-              ? dados.assinaturaPagoEm
-                ? `última quitação em ${dataBR(dados.assinaturaPagoEm)}`
-                : dados.trialDias !== null
-                  ? `em avaliação gratuita (${dados.trialDias}d)`
-                  : `${moeda(dados.planoAtual.preco)}/mês`
-              : "plano gratuito permanente"
+            dados.contratoAtivo
+              ? `${moeda(dados.contratoAtivo.valorCiclo)}/${dados.contratoAtivo.ciclo === "anual" ? "ano" : "mês"} do contrato` +
+                (dados.assinaturaPagoEm ? ` · última quitação em ${dataBR(dados.assinaturaPagoEm)}` : "")
+              : dados.planoAtual.preco > 0
+                ? dados.trialDias !== null
+                  ? `em avaliação gratuita (${dados.trialDias}d) · catálogo ${moeda(dados.planoAtual.preco)}/mês`
+                  : `${moeda(dados.planoAtual.preco)}/mês no catálogo`
+                : "plano gratuito permanente"
           }
           tom={dados.planoAtual.preco > 0 ? "ok" : "neutro"}
           icone="raio"
@@ -507,7 +523,7 @@ export function PainelAssinatura({
           <div>
             <h2 className="text-[14px] font-bold text-ink-900">Planos NKWAY por porte (MEI, ME e Simples Nacional)</h2>
             <p className="text-[12px] text-ink-400">
-              Contratação vinculada ao CNPJ da empresa · sem fidelidade no ciclo mensal e {DESCONTO_ANUAL_PCT}% de desconto no ciclo anual
+              Contratação vinculada ao CNPJ da empresa · preço vigente por plano; o desconto anual é configurado por versão do catálogo
             </p>
           </div>
           <div className="inline-flex rounded-lg bg-ink-100 p-0.5 text-[12px] font-semibold">
@@ -529,14 +545,17 @@ export function PainelAssinatura({
                 cicloVitrine === "anual" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500",
               )}
             >
-              Anual <span className="text-way-700">−{DESCONTO_ANUAL_PCT}%</span>
+              Anual
             </button>
           </div>
         </div>
 
         <div className="grid gap-3 md:grid-cols-3">
           {PLANOS_CFG.map((p) => {
-            const calc = calcularPrecoAssinatura(p.id, cicloVitrine);
+            const precoCatalogo = dados.catalogoPrecos[p.id];
+            const calc = precoCatalogo
+              ? calcularPrecoAssinaturaComCatalogo(p.id, cicloVitrine, precoCatalogo.precoMensal, precoCatalogo.descontoAnualPct)
+              : null;
             const ehPlanoAtual = p.id === dados.planoAtual.id;
             const contratoMesmoPlano =
               dados.contratoAtivo &&
@@ -557,14 +576,18 @@ export function PainelAssinatura({
                   {ehPlanoAtual && <Badge tom="ok">Em vigor</Badge>}
                 </div>
                 <p className="tabular mt-1.5 text-[24px] font-black leading-none text-ink-900">
-                  {p.preco === 0 ? "R$ 0" : moeda(calc.mensalEquivalente)}
+                  {p.preco === 0 ? "R$ 0" : calc ? moeda(calc.mensalEquivalente) : "Preço indisponível"}
                   <span className="text-[11.5px] font-semibold text-ink-400">/mês</span>
                 </p>
                 <p className="mt-1 min-h-[18px] text-[11px] text-way-700">
                   {p.preco > 0 && cicloVitrine === "anual"
-                    ? `${moeda(calc.valorCiclo)}/ano (economia de ${moeda(calc.economiaAnual)})`
+                    ? calc
+                      ? `${moeda(calc.valorCiclo)}/ano (economia de ${moeda(calc.economiaAnual)})`
+                      : "preço anual indisponível"
                     : p.preco > 0
-                      ? "renovação mensal automática por CNPJ"
+                      ? calc
+                        ? "renovação mensal automática por CNPJ"
+                        : "preço indisponível no catálogo"
                       : "gratuito para sempre nos limites básicos"}
                 </p>
 
@@ -599,7 +622,7 @@ export function PainelAssinatura({
                     <Button
                       className="mt-3 w-full"
                       variante={contratoMesmoPlano ? "secundario" : "primario"}
-                      disabled={Boolean(contratoMesmoPlano) || ocupado}
+                      disabled={Boolean(contratoMesmoPlano) || ocupado || !calc}
                       onClick={() => abrirCheckout(p.id)}
                     >
                       {contratoMesmoPlano
@@ -705,11 +728,16 @@ export function PainelAssinatura({
           </div>
         }
       >
-        {precoCheckout && (
+        {precoCheckout && precoCatalogoCheckout && (
           <div className="space-y-3.5">
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-ink-50 p-1.5">
               {(["mensal", "anual"] as const).map((c) => {
-                const info = calcularPrecoAssinatura(precoCheckout.planoId, c);
+                const info = calcularPrecoAssinaturaComCatalogo(
+                  precoCheckout.planoId,
+                  c,
+                  precoCatalogoCheckout.precoMensal,
+                  precoCatalogoCheckout.descontoAnualPct,
+                );
                 return (
                   <button
                     key={c}
@@ -721,7 +749,7 @@ export function PainelAssinatura({
                     )}
                   >
                     <p className="text-[12px] font-bold capitalize text-ink-900">
-                      {c} {c === "anual" && <span className="text-way-700">(−{DESCONTO_ANUAL_PCT}%)</span>}
+                      {c} {c === "anual" && <span className="text-way-700">(−{precoCatalogoCheckout.descontoAnualPct}%)</span>}
                     </p>
                     <p className="tabular text-[12px] text-ink-600">
                       {c === "anual" ? `${moeda(info.valorCiclo)}/ano (${moeda(info.mensalEquivalente)}/mês)` : `${moeda(info.valorCiclo)}/mês`}
