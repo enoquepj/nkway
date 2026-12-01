@@ -692,6 +692,31 @@ export type ContaRow = typeof contas.$inferSelect;
 export type MdfeRow = typeof mdfes.$inferSelect;
 export type UsuarioRow = typeof usuarios.$inferSelect;
 export type AuditoriaRow = typeof auditorias.$inferSelect;
+/** Catálogo versionado de preços dos planos ERP; o snapshot em cada contrato permanece imutável. */
+export const assinaturaPrecos = pgTable(
+  "nk_assinatura_preco",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    planoId: text("plano_id").notNull(),
+    precoMensal: numeric("preco_mensal", { precision: 12, scale: 2, mode: "number" }).notNull(),
+    descontoAnualPct: numeric("desconto_anual_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(20),
+    /** vigente | expirado | rascunho */
+    status: text("status").notNull().default("vigente"),
+    vigenciaInicio: timestamp("vigencia_inicio", { withTimezone: true }).notNull().defaultNow(),
+    vigenciaFim: timestamp("vigencia_fim", { withTimezone: true }),
+    motivo: text("motivo").notNull().default(""),
+    autor: text("autor").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    index("nk_ass_preco_plano_vigencia_idx").on(t.planoId, t.status, t.vigenciaInicio),
+    uniqueIndex("nk_ass_preco_vigente_plano_uidx").on(t.planoId).where(sql`${t.status} = 'vigente'`),
+  ],
+);
+
+export type AssinaturaPrecoRow = typeof assinaturaPrecos.$inferSelect;
+
 /** Assinatura comercial recorrente por CNPJ com gateway (Asaas / Stripe / Sandbox) */
 export const assinaturas = pgTable(
   "nk_assinatura",
@@ -709,6 +734,8 @@ export const assinaturas = pgTable(
     /** pix | boleto | cartao */
     formaPagamento: text("forma_pagamento").notNull().default("pix"),
     valorCiclo: numeric("valor_ciclo", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
+    /** Versão de catálogo no momento da contratação; null mantém compatibilidade com contratos legados. */
+    precoId: uuid("preco_id").references(() => assinaturaPrecos.id, { onDelete: "set null" }),
     /** ativa | aguardando_pagamento | inadimplente | cancelada */
     status: text("status").notNull().default("aguardando_pagamento"),
     /** asaas | stripe | sandbox */
@@ -729,6 +756,7 @@ export const assinaturas = pgTable(
     index("nk_assinatura_empresa_idx").on(t.empresaId),
     index("nk_assinatura_cnpj_idx").on(t.cnpj),
     index("nk_assinatura_gateway_sub_idx").on(t.gatewaySubscriptionId),
+    index("nk_assinatura_preco_id_idx").on(t.precoId),
   ],
 );
 
@@ -745,6 +773,8 @@ export const assinaturaFaturas = pgTable(
     ciclo: text("ciclo").notNull().default("mensal"),
     competencia: text("competencia").notNull().default(""),
     valor: numeric("valor", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
+    /** Versão que originou a fatura; legadas ficam sem vínculo e sem backfill. */
+    precoId: uuid("preco_id").references(() => assinaturaPrecos.id, { onDelete: "set null" }),
     formaPagamento: text("forma_pagamento").notNull().default("pix"),
     /** pendente | paga | vencida | cancelada | estornada */
     status: text("status").notNull().default("pendente"),
@@ -762,6 +792,7 @@ export const assinaturaFaturas = pgTable(
     index("nk_ass_fatura_empresa_idx").on(t.empresaId, t.createdAt),
     index("nk_ass_fatura_ass_idx").on(t.assinaturaId),
     index("nk_ass_fatura_gw_pay_idx").on(t.gatewayPaymentId),
+    index("nk_ass_fatura_preco_id_idx").on(t.precoId),
   ],
 );
 
