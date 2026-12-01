@@ -2,7 +2,9 @@
 
 **Objetivo:** em qualquer momento (você, TI, contador ou um chat novo de IA), saber **onde está** cada instrução e **o que fazer** sem recomeçar do zero.
 
-**Repositório:** https://github.com/enoquepj/nkway · branch `main`  
+**Repositório:** https://github.com/enoquepj/nkway · branch `main`
+
+**Estado confirmado em 2026-12-01 (prioritário):** `main` = `2531162a112301ca83d875aa984afc868d21f91a`; `https://nkway.vercel.app` e `https://nkway.com.br` respondem health HTTP 200 e `/api/versao` identifica o mesmo SHA/production. Os estados `7e8c148` e `e762bb4` abaixo são históricos. A proteção do preço contratado da Etapa 1 está publicada. A Etapa 2 (catálogo ERP versionado) está preparada como pacote local, ainda sem merge/deploy ou alteração no Supabase. Para entregas pelo sandbox, veja `ENTREGA-ARQUIVOS-PLATAFORMA.md` na raiz.  
 **Base desta retomada:** `main` = `7e8c148` (`App_Androide_vendas`, 17/11/2026), conferido por clone; a produção identifica o mesmo SHA em `/api/versao` (`7e8c148f7ab7bfa65473edee077d4b0ffb41f187`) e o health responde `{"ok":true}`. Publicados: A4 não fiscal (item 49), API mobile Etapas 1 e 2 (itens 50 e 51). **Código local novo sobre essa base, ainda não publicado: Etapa 3 — caixa mobile (item 52 de `CONTEXTO_ARENA.md`).**
 
 Nesta retomada, `GET /api/health` segue HTTP 200 `{"ok":true}` e `/api/versao` identifica `7e8c148`/`production`. O baseline com a Etapa 3 foi validado em prévia e banco **locais**: typegen, tsc, build, `build_and_start`, smoke **65/65** (novas suítes mobile 17 + 12 + caixa 21 integradas), diagnóstico **240/240** (25 módulos), fechamento cego 57, auditoria de caixa 18, motor de caixa 17, ações **172/0**. A Etapa 3 não muda schema, dependências, variáveis ou infraestrutura: só rotas `/api/mobile/caixa/*` e o núcleo único `caixaCore.ts`. Sem teste autenticado fiscal em produção. Depois de publicar pelos 3 cliques do GitHub Desktop, conferir o SHA do novo commit em `/api/versao` (health primeiro).
