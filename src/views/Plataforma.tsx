@@ -19,16 +19,18 @@ import {
 import { agendarBloqueio, bloquearEmpresa, cancelarAgendamentoBloqueio, desbloquearEmpresa, registrarExportacaoPlataforma } from "@/server/acoes/plataforma";
 import type { AtrasoDto, AuditoriaPlataformaDto, DemonstracaoDto, EmpresaPlataformaDto, PainelPlataformaDto } from "@/server/plataformaCore";
 import { PlataformaFicha, type PermissoesPlataforma } from "./PlataformaFicha";
+import { PlataformaPrecos } from "./PlataformaPrecos";
+import type { HistoricoPrecoAssinatura } from "@/server/assinaturaPrecos";
 import { PlataformaLote } from "./PlataformaLote";
 import { Barras, ROTULO_FILA, SITUACAO, STATUS_ASSINATURA, baixarArquivo, mesCurto } from "./plataformaUi";
 
-type AbaId = "geral" | "empresas" | "atrasos" | "auditoria";
+type AbaId = "geral" | "empresas" | "atrasos" | "auditoria" | "precos";
 type AcaoAlvo = "bloquear" | "desbloquear" | "cancelar_agendamento";
 type Alvo = { id: string; nome: string; acao: AcaoAlvo; empresa: EmpresaPlataformaDto | null };
 
 const TOM_GRAVIDADE = { alta: "erro", media: "alerta", baixa: "info" } as const;
 
-export function PlataformaView({ painel, permissoes }: { painel: PainelPlataformaDto; permissoes: PermissoesPlataforma }) {
+export function PlataformaView({ painel, permissoes, precosAssinatura }: { painel: PainelPlataformaDto; permissoes: PermissoesPlataforma; precosAssinatura: HistoricoPrecoAssinatura[] }) {
   const router = useRouter();
   const toast = useToast();
   const [aba, setAba] = useState<AbaId>("geral");
@@ -232,6 +234,7 @@ export function PlataformaView({ painel, permissoes }: { painel: PainelPlataform
     { id: "empresas", rotulo: "Empresas", contagem: totais.empresas },
     { id: "atrasos", rotulo: "Atrasos e demonstração", contagem: painel.atrasos.length + painel.demonstracao.length },
     { id: "auditoria", rotulo: "Auditoria", contagem: painel.auditoria.length },
+    ...(permissoes.comercial ? [{ id: "precos", rotulo: "Preços", contagem: precosAssinatura.filter((p) => p.status === "vigente").length }] : []),
   ];
 
   const fichaEmpresa = fichaId ? porId.get(fichaId) ?? null : null;
@@ -248,6 +251,8 @@ export function PlataformaView({ painel, permissoes }: { painel: PainelPlataform
       </header>
 
       <Abas abas={abas} atual={aba} aoTrocar={(id) => setAba(id as AbaId)} />
+
+      {aba === "precos" && permissoes.comercial && <PlataformaPrecos precos={precosAssinatura} />}
 
       {aba === "geral" && (
         <div className="space-y-4">

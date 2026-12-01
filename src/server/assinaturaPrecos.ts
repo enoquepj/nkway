@@ -12,6 +12,13 @@ export type PrecoCatalogoAssinatura = {
   vigenciaFim: string | null;
 };
 
+export type HistoricoPrecoAssinatura = PrecoCatalogoAssinatura & {
+  status: string;
+  motivo: string;
+  autor: string;
+  criadoEm: string;
+};
+
 function paraDto(row: typeof assinaturaPrecos.$inferSelect): PrecoCatalogoAssinatura {
   return {
     id: row.id,
@@ -63,4 +70,20 @@ export async function obterPrecoAssinaturaVigente(
     throw new Error(`Não há preço vigente configurado para o plano '${planoId}'. A contratação foi interrompida sem cobrança.`);
   }
   return paraDto(row);
+}
+
+
+/** Histórico interno completo do catálogo; use apenas sob exigirPlataforma(plataforma.comercial). */
+export async function listarHistoricoPrecosAssinatura(): Promise<HistoricoPrecoAssinatura[]> {
+  const rows = await db
+    .select()
+    .from(assinaturaPrecos)
+    .orderBy(desc(assinaturaPrecos.vigenciaInicio), desc(assinaturaPrecos.createdAt));
+  return rows.map((row) => ({
+    ...paraDto(row),
+    status: row.status,
+    motivo: row.motivo,
+    autor: row.autor,
+    criadoEm: row.createdAt?.toISOString() ?? "",
+  }));
 }
