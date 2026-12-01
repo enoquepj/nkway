@@ -338,6 +338,46 @@ export async function cancelarAssinaturaNoGateway(params: {
   }
 }
 
+/**
+ * Atualiza somente futuras cobranças recorrentes depois do aceite do assinante.
+ * Asaas mantém pagamentos já gerados porque updatePendingPayments=false.
+ */
+export async function atualizarValorAssinaturaNoGateway(params: {
+  gateway: string;
+  gatewaySubscriptionId: string;
+  valor: number;
+}): Promise<void> {
+  const valor = Number(params.valor);
+  if (!Number.isFinite(valor) || valor <= 0) throw new Error("Valor de reajuste inválido.");
+  if (params.gateway === "sandbox") return;
+  if (params.gateway !== "asaas") {
+    throw new Error("Reajuste automatizado disponível apenas para Asaas e Sandbox nesta etapa.");
+  }
+
+  const apiKey = (process.env.ASAAS_API_KEY || "").trim();
+  const subscriptionId = String(params.gatewaySubscriptionId || "").trim();
+  if (!apiKey) throw new Error("ASAAS_API_KEY não configurada; o aceite foi registrado e aguarda sincronização do gateway.");
+  if (!subscriptionId) throw new Error("ID de assinatura Asaas ausente; o aceite foi registrado e aguarda sincronização do gateway.");
+
+  const response = await fetch(`${asaasBaseUrl()}/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", access_token: apiKey },
+    // Não atualizar cobranças pendentes já geradas; só ciclos futuros.
+    body: JSON.stringify({ value: Math.round((valor + Number.EPSILON) * 100) / 100, updatePendingPayments: false }),
+    cache: "no-store",
+  });
+  const raw = await response.text();
+  let dados: { errors?: { description?: string }[] } = {};
+  try {
+    dados = raw ? JSON.parse(raw) as { errors?: { description?: string }[] } : {};
+  } catch {
+    // A descrição genérica abaixo continua segura se o gateway não retornar JSON.
+  }
+  if (!response.ok) {
+    throw new Error(dados.errors?.[0]?.description || `Falha ao atualizar assinatura Asaas (HTTP ${response.status}).`);
+  }
+}
+
 /* ------------------------------------- Autenticação e Processamento Webhook */
 
 export function verificarAutenticacaoWebhookAssinatura(params: {

@@ -796,6 +796,42 @@ export const assinaturaFaturas = pgTable(
   ],
 );
 
+/** Proposta individual de reajuste; o contrato só muda após aceite registrado e gateway sincronizado. */
+export const assinaturaReajustes = pgTable(
+  "nk_assinatura_reajuste",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assinaturaId: uuid("assinatura_id").notNull().references(() => assinaturas.id, { onDelete: "cascade" }),
+    empresaId: uuid("empresa_id").notNull().references(() => empresas.id, { onDelete: "cascade" }),
+    precoReferenciaId: uuid("preco_referencia_id").references(() => assinaturaPrecos.id, { onDelete: "set null" }),
+    valorAtual: numeric("valor_atual", { precision: 12, scale: 2, mode: "number" }).notNull(),
+    valorProposto: numeric("valor_proposto", { precision: 12, scale: 2, mode: "number" }).notNull(),
+    motivo: text("motivo").notNull(),
+    /** proposta | aceita_pendente_gateway | aplicada | recusada */
+    status: text("status").notNull().default("proposta"),
+    propostoPor: text("proposto_por").notNull(),
+    propostaEm: timestamp("proposta_em", { withTimezone: true }).notNull().defaultNow(),
+    canalDecisao: text("canal_decisao"),
+    decididoPor: text("decidido_por"),
+    decisaoRegistradaPor: text("decisao_registrada_por"),
+    decididoEm: timestamp("decidido_em", { withTimezone: true }),
+    evidenciaAceite: text("evidencia_aceite"),
+    aplicadoEm: timestamp("aplicado_em", { withTimezone: true }),
+    erroGateway: text("erro_gateway"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("nk_ass_reajuste_empresa_data_idx").on(t.empresaId, t.propostaEm),
+    index("nk_ass_reajuste_ass_status_idx").on(t.assinaturaId, t.status),
+    uniqueIndex("nk_ass_reajuste_aberto_ass_uidx")
+      .on(t.assinaturaId)
+      .where(sql`${t.status} in ('proposta', 'aceita_pendente_gateway')`),
+  ],
+);
+
+export type AssinaturaReajusteRow = typeof assinaturaReajustes.$inferSelect;
+
 export type CaixaSessaoRow = typeof caixaSessoes.$inferSelect;
 export type CaixaMovimentoRow = typeof caixaMovimentos.$inferSelect;
 export type AssinaturaRow = typeof assinaturas.$inferSelect;

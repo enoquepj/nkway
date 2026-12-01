@@ -4,6 +4,7 @@ import { temPermissao } from "@/lib/permissoes";
 import { contexto } from "@/lib/session";
 import { carregarPainelPlataforma } from "@/server/plataformaCore";
 import { listarHistoricoPrecosAssinatura } from "@/server/assinaturaPrecos";
+import { carregarPainelNegociacaoAssinaturas } from "@/server/assinaturaReajustes";
 import { PlataformaView } from "@/views/Plataforma";
 
 export const dynamic = "force-dynamic";
@@ -17,14 +18,16 @@ export default async function PlataformaPage() {
 
   const podeContratos = temPermissao(c.usuario.papel, "plataforma.contratos");
   const podeComercial = temPermissao(c.usuario.papel, "plataforma.comercial");
-  const [painel, precosAssinatura] = await Promise.all([
+  const [painel, precosAssinatura, negociacaoAssinaturas] = await Promise.all([
     carregarPainelPlataforma(c.empresaId, new Date(), { contratos: podeContratos }),
     podeComercial ? listarHistoricoPrecosAssinatura() : Promise.resolve([]),
+    podeComercial ? carregarPainelNegociacaoAssinaturas() : Promise.resolve({ assinaturas: [], reajustes: [] }),
   ]);
   return (
     <PlataformaView
       painel={painel}
       precosAssinatura={precosAssinatura}
+      negociacaoAssinaturas={negociacaoAssinaturas}
       permissoes={{
         bloquear: temPermissao(c.usuario.papel, "plataforma.bloquear"),
         notas: temPermissao(c.usuario.papel, "plataforma.notas"),

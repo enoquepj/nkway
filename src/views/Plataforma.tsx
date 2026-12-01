@@ -20,17 +20,19 @@ import { agendarBloqueio, bloquearEmpresa, cancelarAgendamentoBloqueio, desbloqu
 import type { AtrasoDto, AuditoriaPlataformaDto, DemonstracaoDto, EmpresaPlataformaDto, PainelPlataformaDto } from "@/server/plataformaCore";
 import { PlataformaFicha, type PermissoesPlataforma } from "./PlataformaFicha";
 import { PlataformaPrecos } from "./PlataformaPrecos";
+import { PlataformaReajustes } from "./PlataformaReajustes";
+import type { PainelNegociacaoAssinaturas } from "@/server/assinaturaReajustes";
 import type { HistoricoPrecoAssinatura } from "@/server/assinaturaPrecos";
 import { PlataformaLote } from "./PlataformaLote";
 import { Barras, ROTULO_FILA, SITUACAO, STATUS_ASSINATURA, baixarArquivo, mesCurto } from "./plataformaUi";
 
-type AbaId = "geral" | "empresas" | "atrasos" | "auditoria" | "precos";
+type AbaId = "geral" | "empresas" | "atrasos" | "auditoria" | "precos" | "reajustes";
 type AcaoAlvo = "bloquear" | "desbloquear" | "cancelar_agendamento";
 type Alvo = { id: string; nome: string; acao: AcaoAlvo; empresa: EmpresaPlataformaDto | null };
 
 const TOM_GRAVIDADE = { alta: "erro", media: "alerta", baixa: "info" } as const;
 
-export function PlataformaView({ painel, permissoes, precosAssinatura }: { painel: PainelPlataformaDto; permissoes: PermissoesPlataforma; precosAssinatura: HistoricoPrecoAssinatura[] }) {
+export function PlataformaView({ painel, permissoes, precosAssinatura, negociacaoAssinaturas }: { painel: PainelPlataformaDto; permissoes: PermissoesPlataforma; precosAssinatura: HistoricoPrecoAssinatura[]; negociacaoAssinaturas: PainelNegociacaoAssinaturas }) {
   const router = useRouter();
   const toast = useToast();
   const [aba, setAba] = useState<AbaId>("geral");
@@ -235,6 +237,7 @@ export function PlataformaView({ painel, permissoes, precosAssinatura }: { paine
     { id: "atrasos", rotulo: "Atrasos e demonstração", contagem: painel.atrasos.length + painel.demonstracao.length },
     { id: "auditoria", rotulo: "Auditoria", contagem: painel.auditoria.length },
     ...(permissoes.comercial ? [{ id: "precos", rotulo: "Preços", contagem: precosAssinatura.filter((p) => p.status === "vigente").length }] : []),
+    ...(permissoes.comercial ? [{ id: "reajustes", rotulo: "Negociações", contagem: negociacaoAssinaturas.reajustes.filter((r) => r.status === "proposta" || r.status === "aceita_pendente_gateway").length }] : []),
   ];
 
   const fichaEmpresa = fichaId ? porId.get(fichaId) ?? null : null;
@@ -253,6 +256,7 @@ export function PlataformaView({ painel, permissoes, precosAssinatura }: { paine
       <Abas abas={abas} atual={aba} aoTrocar={(id) => setAba(id as AbaId)} />
 
       {aba === "precos" && permissoes.comercial && <PlataformaPrecos precos={precosAssinatura} />}
+      {aba === "reajustes" && permissoes.comercial && <PlataformaReajustes dados={negociacaoAssinaturas} />}
 
       {aba === "geral" && (
         <div className="space-y-4">
