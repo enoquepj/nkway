@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AutotesteE7 } from "@/components/AutotesteE7";
 import { LinkPdv } from "@/components/LinkPdv";
 import { Badge, Button, Card, CardTitulo, Icon, Kpi, PageHeader, cn } from "@/components/ui";
 import { Tabela, type Coluna } from "@/components/Tabela";
@@ -52,7 +53,7 @@ export function DashboardView({
   empresa,
 }: {
   dados: Painel;
-  empresa: { nome: string; fantasia: string; plano: string; trialUntil: string | null; uf: string; ambiente: string; entradasPendentes: number };
+  empresa: { nome: string; fantasia: string; plano: string; trialUntil: string | null; uf: string; ambiente: string; entradasPendentes: number; tecnica?: boolean };
 }) {
   const k = dados.kpis;
   const plano = planoById(empresa.plano);
@@ -129,6 +130,7 @@ export function DashboardView({
         }
       />
 
+      {empresa.tecnica && <div className="mb-4"><AutotesteE7 /></div>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
           rotulo="Faturamento hoje"

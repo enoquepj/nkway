@@ -1,3 +1,18 @@
+## E7 — pendência confirmada e implementação compatível (2026-12-01)
+
+A E7 estava pendente porque o ERP `main` `3e6edd1` não tinha `POST /api/mobile/cadastro` nem `POST /api/mobile/assinatura`; ambas retornavam 404. O app separado não era a causa. Foram implementadas no ERP, reutilizando `nk_empresa`, `nk_usuario`, token HMAC mobile, núcleo de assinatura/Asaas e catálogo E8 existente. Cadastro retorna 201/400 JSON, trial D1 de 14 dias, carência 3, leitura 30 e bloqueio; senha nova usa scrypt com compatibilidade HMAC. O plano Android é separado (`app`, R$ 59,90).
+
+E8 foi adaptado ao schema real: `nk_assinatura_preco`, `nk_assinatura_reajuste`, `nk_assinatura_auditoria_preco`, `preco_id` existente e colunas aditivas `origem_valor`/`observacao_valor`. `/tecnica` e APIs técnicas reutilizam os núcleos de `/plataforma`; token técnico exige `NKWAY_TECH_TOKEN` (sem fallback hardcoded). Migração local aplicada duas vezes sem erro; suíte E7/E8 26/26, incluindo contratação PIX sandbox e proteção do contrato após correção simulada de tabela. Nenhuma migração ou deploy foi feito no Supabase/Vercel de produção nesta sessão.
+
+## Atualização de retomada — 2026-12-01 (conferida nesta sessão)
+
+Validação local do ERP nesta sessão: typegen, TypeScript, build, `build_and_start`, smoke 65/65, diagnóstico 240/240 e ações 172/0. O app separado passou com 9 testes e bundles Expo web/Android.
+- Produção e `main` conferidos: `3e6edd1b3c44165f877653c765cf4af3a5b3dd9a` (`3e6edd1`, commit `etapa5_assinatura`). Health HTTP 200 em `nkway.vercel.app`; `/api/versao` identifica o mesmo SHA nos dois domínios. O SHA `143a575` citado na retomada anterior é histórico.
+- Etapa 3 mobile e Etapa 4/Fase 1 estão presentes no `main`: `/instalar-app` e manifest respondem 200; `/api/mobile/sessao` e `/api/mobile/caixa/estado` exigem bearer (401 sem token). Não houve alteração no núcleo web, schema, RLS, conexão ou segredos nesta tarefa.
+- E8: o commit atual contém os arquivos da Etapa 5 de reajuste negociado. Não foi feita alteração E8 nesta sessão; não se presume migração aplicada no Supabase apenas pelo health. O roadmap Android permanece separado.
+- Etapa 4/Fase 2: app Expo/React Native criado em repositório/pasta separada `/tmp/nkway-app`, com login seguro, SQLite, sync delta, WorkManager (mínimo 15 min), carrinho, pagamento dividido, outbox `idFila`, câmera, caixa cego e recibo. Pacote em `downloads/nkway-app/`; nenhum `package.json` novo dentro do ERP. Repositório público `nkway-app` não encontrado; não houve criação/publicação remota nesta sessão.
+- Validação do app: TypeScript limpo, 9 testes puros e bundles Expo web/Android. APK/AAB e teste em aparelho físico ainda não executados. O piloto PWA continua em `/instalar-app`.
+
 # CONTEXTO NKWAY · retomada na plataforma (Arena / Next.js + PostgreSQL)
 
 > Este arquivo substitui o `CONTEXTO.md` do protótipo Vite **enquanto o projeto estiver nesta plataforma**.

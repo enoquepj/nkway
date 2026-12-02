@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const c = await contextoMobile(request);
     if (!c) return Response.json({ ok: false, erro: "Sessão expirada. Entre novamente." }, { status: 401, headers: SEM_CACHE });
     return Response.json(
-      { ok: true, usuario: dtoUsuario(c.usuario), empresa: dtoEmpresa(c.empresa), permissoes: c.permissoes, bloqueada: c.bloqueada, somenteLeitura: c.somenteLeitura },
+      { ok: true, usuario: dtoUsuario(c.usuario), empresa: dtoEmpresa(c.empresa), permissoes: c.permissoes, bloqueada: c.bloqueada, somenteLeitura: c.somenteLeitura, acesso: c.acesso },
       { headers: SEM_CACHE },
     );
   } catch (e) {

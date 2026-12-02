@@ -1,3 +1,17 @@
+## E7 — pendência confirmada e implementação compatível (2026-12-01)
+
+A E7 estava pendente porque o ERP `main` `3e6edd1` não tinha `POST /api/mobile/cadastro` nem `POST /api/mobile/assinatura`; ambas retornavam 404. O app separado não era a causa. Foram implementadas no ERP, reutilizando `nk_empresa`, `nk_usuario`, token HMAC mobile, núcleo de assinatura/Asaas e catálogo E8 existente. Cadastro retorna 201/400 JSON, trial D1 de 14 dias, carência 3, leitura 30 e bloqueio; senha nova usa scrypt com compatibilidade HMAC. O plano Android é separado (`app`, R$ 59,90).
+
+E8 foi adaptado ao schema real: `nk_assinatura_preco`, `nk_assinatura_reajuste`, `nk_assinatura_auditoria_preco`, `preco_id` existente e colunas aditivas `origem_valor`/`observacao_valor`. `/tecnica` e APIs técnicas reutilizam os núcleos de `/plataforma`; token técnico exige `NKWAY_TECH_TOKEN` (sem fallback hardcoded). Migração local aplicada duas vezes sem erro; suíte E7/E8 26/26, incluindo contratação PIX sandbox e proteção do contrato após correção simulada de tabela. Nenhuma migração ou deploy foi feito no Supabase/Vercel de produção nesta sessão.
+
+## Atualização de produção — 2026-12-01 (somente leitura)
+
+Validação local do ERP nesta sessão: typegen, TypeScript, build, `build_and_start`, smoke 65/65, diagnóstico 240/240 e ações 172/0. O app separado passou com 9 testes e bundles Expo web/Android.
+- `main` e production: `3e6edd1b3c44165f877653c765cf4af3a5b3dd9a` (`3e6edd1`, `etapa5_assinatura`). `GET /api/health` → HTTP 200 `{"ok":true}`; `/api/versao` identifica o mesmo SHA em `nkway.vercel.app` e `nkway.com.br`.
+- Etapa 3 mobile e piloto PWA/Fase 1 presentes no código publicado. `/instalar-app` e manifest: 200; sessão/estado de caixa mobile: 401 sem bearer, como esperado.
+- E8 Etapa 5: arquivos presentes no commit atual. Esta sessão não alterou E8, não executou migração no Supabase e não presume aplicação de DDL pelo health.
+- Fase 2 Android: projeto separado, sem alteração de Vercel, Supabase, `DATABASE_URL`, RLS, schema ou segredos. Nenhum SDK Supabase no app; ele usa somente `/api/mobile/*` por HTTPS.
+
 # NKWAY — estado oficial Vercel + Supabase
 
 **Base desta retomada:** `main` `7e8c148` (`App_Androide_vendas`, 17/11/2026; conferido por clone em 2026-11-17)  

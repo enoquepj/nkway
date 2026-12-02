@@ -7,12 +7,13 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ler = (p) => readFile(path.join(root, p), "utf8");
-const [schema, migration, runner, gateway, actions, service, view, page] = await Promise.all([
+const [schema, migration, runner, gateway, actions, nucleo, service, view, page] = await Promise.all([
   ler("src/db/schema.ts"),
   ler("supabase/migrations/20261201_assinatura_reajuste_negociado.sql"),
   ler("src/db/migracao.ts"),
   ler("src/server/assinaturaGateway.ts"),
   ler("src/server/acoes/plataformaReajustes.ts"),
+  ler("src/server/reajustesCore.ts"),
   ler("src/server/assinaturaReajustes.ts"),
   ler("src/views/PlataformaReajustes.tsx"),
   ler("src/app/(painel)/plataforma/page.tsx"),
@@ -24,22 +25,22 @@ assert.match(migration, /evidencia_aceite/);
 assert.match(runner, /create table if not exists nk_assinatura_reajuste/);
 assert.match(actions, /exigirPlataforma\("plataforma\.comercial"\)/);
 
-const inicioProposta = actions.indexOf("export async function proporReajusteAssinatura");
-const fimProposta = actions.indexOf("async function aplicarAceiteRegistrado", inicioProposta);
-const proposta = actions.slice(inicioProposta, fimProposta);
+const inicioProposta = nucleo.indexOf("export async function proporReajusteCore");
+const fimProposta = nucleo.indexOf("async function aplicarAceiteRegistrado", inicioProposta);
+const proposta = nucleo.slice(inicioProposta, fimProposta);
 assert.match(proposta, /\.insert\(assinaturaReajustes\)/);
 assert.doesNotMatch(proposta, /\.update\(assinaturas\)|\.update\(assinaturaFaturas\)|atualizarValorAssinaturaNoGateway/);
 
-const inicioDecisao = actions.indexOf("export async function decidirReajusteAssinatura");
-const fimDecisao = actions.indexOf("export async function tentarAplicarReajusteAssinatura", inicioDecisao);
-const decisao = actions.slice(inicioDecisao, fimDecisao);
+const inicioDecisao = nucleo.indexOf("export async function decidirReajusteCore");
+const fimDecisao = nucleo.indexOf("export async function tentarAplicarReajusteCore", inicioDecisao);
+const decisao = nucleo.slice(inicioDecisao, fimDecisao);
 assert.match(decisao, /evidencia\.length < 8/);
 assert.match(decisao, /canalDecisao: canal/);
 assert.match(decisao, /status: "aceita_pendente_gateway"/);
 assert.match(decisao, /status: "recusada"/);
 assert.ok(decisao.indexOf("status: \"aceita_pendente_gateway\"") < decisao.indexOf("aplicarAceiteRegistrado"));
 
-const aplicar = actions.slice(actions.indexOf("async function aplicarAceiteRegistrado"), actions.indexOf("export async function decidirReajusteAssinatura"));
+const aplicar = nucleo.slice(nucleo.indexOf("async function aplicarAceiteRegistrado"), nucleo.indexOf("export async function decidirReajusteCore"));
 assert.ok(aplicar.indexOf("atualizarValorAssinaturaNoGateway") < aplicar.indexOf(".update(assinaturas)"), "gateway deve confirmar antes de alterar o snapshot local");
 assert.match(aplicar, /valorCiclo: Number\(reajuste\.valorProposto\)/);
 assert.doesNotMatch(aplicar, /\.update\(assinaturaFaturas\)/);

@@ -1,3 +1,14 @@
+## E7 — pendência confirmada e implementação compatível (2026-12-01)
+
+A E7 estava pendente porque o ERP `main` `3e6edd1` não tinha `POST /api/mobile/cadastro` nem `POST /api/mobile/assinatura`; ambas retornavam 404. O app separado não era a causa. Foram implementadas no ERP, reutilizando `nk_empresa`, `nk_usuario`, token HMAC mobile, núcleo de assinatura/Asaas e catálogo E8 existente. Cadastro retorna 201/400 JSON, trial D1 de 14 dias, carência 3, leitura 30 e bloqueio; senha nova usa scrypt com compatibilidade HMAC. O plano Android é separado (`app`, R$ 59,90).
+
+E8 foi adaptado ao schema real: `nk_assinatura_preco`, `nk_assinatura_reajuste`, `nk_assinatura_auditoria_preco`, `preco_id` existente e colunas aditivas `origem_valor`/`observacao_valor`. `/tecnica` e APIs técnicas reutilizam os núcleos de `/plataforma`; token técnico exige `NKWAY_TECH_TOKEN` (sem fallback hardcoded). Migração local aplicada duas vezes sem erro; suíte E7/E8 26/26, incluindo contratação PIX sandbox e proteção do contrato após correção simulada de tabela. Nenhuma migração ou deploy foi feito no Supabase/Vercel de produção nesta sessão.
+
+ATUALIZAÇÃO DE RETOMADA — 2026-12-01
+`main` e produção conferidos: 3e6edd1b3c44165f877653c765cf4af3a5b3dd9a (3e6edd1, etapa5_assinatura). Health HTTP 200; /api/versao igual nos dois domínios. 143a575 é histórico. E8 Etapa 5 está presente no commit atual; esta sessão não alterou E8 nem aplicou migração no Supabase.
+Validação local do ERP nesta sessão: typegen, TypeScript, build, `build_and_start`, smoke 65/65, diagnóstico 240/240 e ações 172/0. O app separado passou com 9 testes e bundles Expo web/Android.
+Etapa 3 mobile e Etapa 4/Fase 1 presentes no main. Fase 2 Android criada separadamente em /tmp/nkway-app e entregue em downloads/nkway-app/: login, SQLite, sync delta, WorkManager (mínimo 15 min), carrinho, pagamento dividido, outbox idFila, câmera, caixa cego e recibo. TypeScript, 9 testes e bundles Expo web/Android passaram. Repositório remoto nkway-app não encontrado publicamente; não houve publicação nem APK/EAS nesta sessão. Não criar package.json do app dentro do ERP.
+
 CONTINUAR NKWAY — PRODUÇÃO NEXT.JS + VERCEL + SUPABASE FUNCIONANDO
 
 Repositório: https://github.com/enoquepj/nkway
@@ -67,7 +78,7 @@ AO FINAL:
 - Nunca mandar substituir o projeto inteiro por uma versão divergente; fornecer apenas arquivos compatíveis com o main atual.
 - Depois do deploy, comparar o SHA do novo commit com `/api/versao` (health primeiro).
 
-PENDENTE LOCAL (opcional, não publicado): `scripts/APLICAR_PACOTE.cmd` e `scripts/aplicar-pacote-mobile.mjs` — utilitários de dois cliques/Node para copiar o pacote baixado para o repositório local do PC (criam diretórios, copiam, conferem e contam; nunca tocam em `package.json`/lock/`.env`). Não fazem parte do núcleo; podem ser publicados ou descartados.
+APLICADOR ATUAL (entrega E7/E8): `downloads/APLICAR_ENTREGA.cmd`, `downloads/APLICAR_PACOTE.cmd` e `downloads/aplicar-pacote-mobile.mjs` — utilitários de dois cliques/Node que leem o manifesto, criam diretórios, copiam todos os arquivos listados e conferem SHA-256. Nunca tocam em `package.json`/lock/`.env*`/`tsconfig.json` do sandbox. O aplicador histórico permanece bloqueado sem manifesto atual. O pacote inclui os utilitários em `scripts/` para uso futuro no ERP.
 
 
 ENTREGA DE ARQUIVOS DO SANDBOX (LEIA ANTES DE ENVIAR PACOTE):

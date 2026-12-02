@@ -13,7 +13,8 @@ const [schema, runner, migration] = await Promise.all([
 ]);
 
 assert.equal((schema.match(/export const assinaturaPrecos = pgTable\(/g) ?? []).length, 1);
-assert.equal((schema.match(/precoId: uuid\("preco_id"\)/g) ?? []).length, 2);
+assert.equal((schema.match(/precoId: uuid\("preco_id"\)/g) ?? []).length, 3);
+assert.match(schema, /nk_assinatura_auditoria_preco/);
 assert.match(schema, /uniqueIndex\("nk_ass_preco_vigente_plano_uidx"\)/);
 assert.match(runner, /create table if not exists nk_assinatura_preco/);
 assert.match(runner, /on conflict \(plano_id\) where status = 'vigente' do nothing/i);

@@ -7,10 +7,11 @@ import { criarVersaoPrecoAssinatura } from "@/server/acoes/plataformaPrecos";
 import type { HistoricoPrecoAssinatura } from "@/server/assinaturaPrecos";
 
 const PLANOS_EDITAVEIS = [
+  { id: "app", nome: "NKWAY Vendas" },
   { id: "me", nome: "ME / Simples" },
   { id: "loja_mais", nome: "Loja+" },
 ] as const;
-const NOME_PLANO: Record<string, string> = { start: "MEI Start", me: "ME / Simples", loja_mais: "Loja+" };
+const NOME_PLANO: Record<string, string> = { app: "NKWAY Vendas", start: "MEI Start", me: "ME / Simples", loja_mais: "Loja+" };
 
 function dataHora(valor: string) {
   if (!valor) return "—";
@@ -19,7 +20,7 @@ function dataHora(valor: string) {
 
 export function PlataformaPrecos({ precos }: { precos: HistoricoPrecoAssinatura[] }) {
   const router = useRouter();
-  const [planoId, setPlanoId] = useState<(typeof PLANOS_EDITAVEIS)[number]["id"]>("me");
+  const [planoId, setPlanoId] = useState<(typeof PLANOS_EDITAVEIS)[number]["id"]>("app");
   const [precoMensal, setPrecoMensal] = useState("");
   const [descontoAnualPct, setDescontoAnualPct] = useState("");
   const [motivo, setMotivo] = useState("");

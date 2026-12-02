@@ -1,0 +1,5 @@
+import { ApiError, json, lerJson, responderErro, texto } from "@/lib/api";
+import { exigirTecnica } from "@/lib/tecnica";
+import { decidirReajusteCore, tentarAplicarReajusteCore } from "@/server/reajustesCore";
+export const dynamic = "force-dynamic";
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) { try { const s = await exigirTecnica(); const { id } = await params; const b = await lerJson(request); if (b.sincronizar === true) { const r = await tentarAplicarReajusteCore(s.autor, { reajusteId: id }); if (!r.ok) throw new ApiError(r.erro, 400); return json(r); } const decisao = texto(b.decisao); const r = await decidirReajusteCore(s.autor, { reajusteId: id, decisao: decisao === "aceite" ? "aceita" : decisao === "recusa" ? "recusada" : decisao, canal: texto(b.canal || "outro"), decididoPor: texto(b.decididoPor || b.responsavel), evidencia: texto(b.evidencia || b.observacao) }); if (!r.ok) throw new ApiError(r.erro, 400); return json(r); } catch (e) { return responderErro(e); } }

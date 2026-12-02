@@ -228,7 +228,7 @@ export const PLANOS_CFG: PlanoCfg[] = [
 ];
 
 export const planoById = (id: string | null | undefined) =>
-  PLANOS_CFG.find((p) => p.id === id) ?? PLANOS_CFG[0];
+  id === "app" ? { id: "app", nome: "NKWAY Vendas", preco: 59.9, limiteProdutos: 10000, limiteUsuarios: 3, recursos: ["PDV Android", "Catálogo offline", "Caixa e recibo", "Suporte por e-mail"] } : PLANOS_CFG.find((p) => p.id === id) ?? PLANOS_CFG[0];
 
 /**
  * CFOP da devolução de compra: 5201 quando o fornecedor é do mesmo estado,

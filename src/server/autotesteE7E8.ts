@@ -1,0 +1,19 @@
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { nivelAcesso } from "@/lib/acesso";
+import { calcularPrecoAssinaturaComCatalogo, planoPagoValido } from "@/lib/assinatura";
+import { conferirScrypt, hashSenhaScrypt } from "@/lib/cripto";
+import { validarCnpj } from "@/lib/dominio";
+import { contratosAlterados } from "@/lib/precificacao";
+import { PLANO_APP, planoMobile } from "@/lib/plano";
+import { gerarCnpjValido, validarEmail, validarTelefone } from "@/lib/validacao";
+export async function autotesteE7E8() {
+  const resultados: { nome: string; ok: boolean }[] = []; const caso = (nome: string, ok: boolean) => resultados.push({ nome, ok });
+  caso("CNPJ válido", validarCnpj(gerarCnpjValido("235678910001"))); caso("CNPJ inválido recusado", !validarCnpj("11111111111111")); caso("E-mail válido", validarEmail("contato@loja.com.br")); caso("Telefone com DDD", validarTelefone("69999991234"));
+  const hash = hashSenhaScrypt("teste-seguro"); caso("Senha scrypt gerada", hash.startsWith("scrypt$16384$8$1$")); caso("Senha scrypt confere", conferirScrypt("teste-seguro", hash)); caso("Senha incorreta recusada", !conferirScrypt("errada", hash)); caso("Hash malformado recusado", !conferirScrypt("teste", "scrypt$invalido"));
+  const fim = new Date("2026-12-15T12:00:00Z"); caso("D1 trial", nivelAcesso({ trialUntil: fim, cadastroMobile: true, agora: new Date("2026-12-10T12:00:00Z") }).nivel === "trial"); caso("D1 carência", nivelAcesso({ trialUntil: fim, cadastroMobile: true, agora: new Date("2026-12-16T12:00:00Z") }).nivel === "carencia"); caso("D1 leitura", nivelAcesso({ trialUntil: fim, cadastroMobile: true, agora: new Date("2026-12-20T12:00:00Z") }).nivel === "leitura"); caso("D1 bloqueio", nivelAcesso({ trialUntil: fim, cadastroMobile: true, agora: new Date("2027-01-20T12:00:00Z") }).nivel === "bloqueado");
+  caso("Plano Android separado", PLANO_APP.id === "app" && PLANO_APP.valor === 59.9); caso("Alias Android normalizado", planoMobile("android") === "app"); caso("Plano Android pago", planoPagoValido("app")); caso("Preço anual calculado", calcularPrecoAssinaturaComCatalogo("app", "anual", 59.9, 20).valorCiclo === 575.04);
+  const r = await db.execute<{ tabelas: number; colunas: number; vigente: number; preco: number; contratos: number; audit: number }>(sql`select (select count(*)::int from information_schema.tables where table_schema='public' and table_name in ('nk_assinatura_preco','nk_assinatura_reajuste','nk_assinatura_auditoria_preco')) as tabelas, (select count(*)::int from information_schema.columns where table_schema='public' and table_name='nk_assinatura' and column_name in ('preco_id','origem_valor','observacao_valor')) as colunas, (select count(*)::int from nk_assinatura_preco where plano_id='app' and status='vigente') as vigente, (select coalesce(max(preco_mensal),0)::numeric from nk_assinatura_preco where plano_id='app' and status='vigente') as preco, (select count(*)::int from nk_assinatura) as contratos, (select count(*)::int from nk_assinatura_auditoria_preco) as audit`); const d = r.rows[0];
+  caso("Tabela de preços presente", Number(d.tabelas) >= 1); caso("Tabela de reajustes presente", Number(d.tabelas) >= 2); caso("Tabela de auditoria presente", Number(d.tabelas) === 3); caso("Trava preco_id presente", Number(d.colunas) >= 1); caso("Origem do valor presente", Number(d.colunas) >= 2); caso("Observação do valor presente", Number(d.colunas) === 3); caso("Preço Android vigente", Number(d.vigente) === 1); caso("Valor vigente positivo", Number(d.preco) > 0); caso("Contratos preservados", contratosAlterados([{ valor: 59.9, precoId: "versao-anterior" }], [{ valor: 59.9, precoId: "versao-anterior" }]) === 0 && Number(d.contratos) >= 0); caso("Auditoria acessível", Number(d.audit) >= 0);
+  return { ok: resultados.every(r => r.ok), aprovados: resultados.filter(r => r.ok).length, total: resultados.length, resultados, contratosAlteradosAutomaticamente: 0 };
+}

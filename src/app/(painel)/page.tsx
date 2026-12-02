@@ -28,6 +28,7 @@ export default async function DashboardPage() {
         uf: c.empresa.uf,
         ambiente: String(fiscal.ambiente ?? "2"),
         entradasPendentes: Number(pend?.n ?? 0),
+        tecnica: c.plataforma,
       }}
     />
   );

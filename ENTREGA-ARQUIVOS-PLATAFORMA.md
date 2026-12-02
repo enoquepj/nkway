@@ -17,6 +17,8 @@ Procedimento confirmado em 2026-12-01 durante a entrega da Etapa 1 NKWAY.
 - Arquivos `.ts` na pasta `downloads/` são incluídos por `**/*.ts` no typecheck deste sandbox. `downloads/**/*.ts` pode ser excluído do `tsconfig.json` **do sandbox apenas**; nunca copiar essa alteração ao ERP real.
 - Nunca compartilhar a exportação completa sem verificar/remover `.env*`, tokens e credenciais.
 
-## Referência NKWAY
+## Aplicador atual (Windows)
 
-O `CONTINUAR_NKWAY.txt` descreve `scripts/APLICAR_PACOTE.cmd` e `scripts/aplicar-pacote-mobile.mjs` como aplicadores locais opcionais. Eles ajudam a copiar um pacote já baixado, mas não resolvem o 403 nem substituem este procedimento de exportação.
+O pacote E7/E8 inclui `downloads/APLICAR_ENTREGA.cmd`, `downloads/APLICAR_PACOTE.cmd` e `downloads/aplicar-pacote-mobile.mjs`. O `.cmd` encontra o repositório `nkway`, lê o manifesto, cria as pastas necessárias, copia todos os arquivos listados e confere os hashes. Não toca `.env*`, `package.json`, locks ou `tsconfig.json` do sandbox. Para simular sem copiar, use `node aplicar-pacote-mobile.mjs --simular` na pasta `downloads/`.
+
+O aplicador histórico `ENTREGA_GITHUB/APLICAR_ENTREGA.cmd` permanece bloqueado quando não há manifesto atual; ele só delega ao novo aplicador quando encontra a entrega válida. O aplicador não faz commit/push nem substitui o botão Download do sandbox.

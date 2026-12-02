@@ -18,6 +18,7 @@ import { obterEstadoGavetaSessao } from "@/server/caixaCore";
 import type { ContextoMobile } from "@/server/mobileCore";
 import { gravarOperacaoPdv, type ItemPdv, type Pagamento, type ResultadoVenda } from "@/server/pdvCore";
 import { corpo, numero, texto } from "@/server/tenant";
+import { normalizarCorpoPdv } from "@/lib/pdv";
 
 type EntradaVendaMobile = {
   itens?: ItemPdv[];
@@ -38,7 +39,7 @@ export async function registrarVendaMobile(c: ContextoMobile, bruto: unknown): P
   if (c.bloqueada) return { status: 403, body: { ok: false, erro: MENSAGEM_EMPRESA_BLOQUEADA } };
   if (c.somenteLeitura) return { status: 403, body: { ok: false, erro: MENSAGEM_SOMENTE_LEITURA } };
 
-  const input = corpo<EntradaVendaMobile>(bruto);
+  const input = corpo<EntradaVendaMobile>(normalizarCorpoPdv(bruto));
   const tipo = texto(input.tipo) || "fiscal";
   const modo: "dav" | "sem_nota" | "emitir_nfce" = tipo === "dav" ? "dav" : tipo === "sem_nota" ? "sem_nota" : "emitir_nfce";
   const acao = modo === "dav" ? "dav.criar" : "pdv.vender";

@@ -1,3 +1,12 @@
+## E7 — integração com o ERP (2026-12-01)
+
+O ERP recebeu `POST /api/mobile/cadastro` e `POST /api/mobile/assinatura`; o app separado pode consumir essas rotas sem criar outro backend. A E7 estava pendente por ausência dessas rotas no main, não por infraestrutura. Suíte local E7/E8: 26/26.
+
+## Atualização de retomada — 2026-12-01
+
+Validação local do ERP nesta sessão: typegen, TypeScript, build, `build_and_start`, smoke 65/65, diagnóstico 240/240 e ações 172/0. O app separado passou com 9 testes e bundles Expo web/Android.
+Base web conferida: `3e6edd1b3c44165f877653c765cf4af3a5b3dd9a` (`3e6edd1`). Fase 1 publicada no código atual. Fase 2 criada em `/tmp/nkway-app`, separada do ERP, e entregue em `downloads/nkway-app/`. Inclui login por token, SecureStore, SQLite, sync delta/full periódico e WorkManager (mínimo 15 min), outbox FIFO com UUID, catálogo, câmera GTIN/balança, carrinho, pagamento dividido, recibo e caixa completo pela API. Validação: TypeScript, 9 testes e bundles Expo web/Android. Repositório remoto `nkway-app` não encontrado publicamente; publicação e teste em aparelho físico ficam para a próxima etapa operacional.
+
 # ETAPA 4 — APP ANDROID DE VENDAS (roteiro e contratos)
 
 > **Status (2026-11-17):** **Fase 1 — piloto PWA/TWA: PRONTA no web**, sobre a base `7e8c148` + Etapa 3 (caixa mobile).

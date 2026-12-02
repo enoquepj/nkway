@@ -10,7 +10,7 @@ import {
 } from "@/server/acoes/plataformaReajustes";
 import type { PainelNegociacaoAssinaturas, ReajustePainelDto } from "@/server/assinaturaReajustes";
 
-const NOMES: Record<string, string> = { start: "MEI Start", me: "ME / Simples", loja_mais: "Loja+" };
+const NOMES: Record<string, string> = { app: "NKWAY Vendas", start: "MEI Start", me: "ME / Simples", loja_mais: "Loja+" };
 const CANAIS = [
   { id: "whatsapp", nome: "WhatsApp" },
   { id: "email", nome: "E-mail" },

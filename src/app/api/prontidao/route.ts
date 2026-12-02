@@ -1,5 +1,6 @@
 import { contexto } from "@/lib/session";
 import { obterProntidao } from "@/server/prontidaoCore";
+import { obterPrecificacaoPublica } from "@/server/precificacaoPublica";
 import { obterVersaoDeploy } from "@/server/versaoDeploy";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export async function GET() {
     return Response.json(
       {
         ok: dados.bancoConectado,
-        versao: obterVersaoDeploy(),
+        versao: { ...obterVersaoDeploy(), precificacao: await obterPrecificacaoPublica() },
         geradoEm: dados.geradoEm,
         empresa: dados.empresaNome,
         resumo: dados.resumo,

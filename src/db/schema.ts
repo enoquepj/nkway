@@ -736,6 +736,8 @@ export const assinaturas = pgTable(
     valorCiclo: numeric("valor_ciclo", { precision: 12, scale: 2, mode: "number" }).notNull().default(0),
     /** Versão de catálogo no momento da contratação; null mantém compatibilidade com contratos legados. */
     precoId: uuid("preco_id").references(() => assinaturaPrecos.id, { onDelete: "set null" }),
+    origemValor: text("origem_valor").notNull().default("catalogo"),
+    observacaoValor: text("observacao_valor"),
     /** ativa | aguardando_pagamento | inadimplente | cancelada */
     status: text("status").notNull().default("aguardando_pagamento"),
     /** asaas | stripe | sandbox */
@@ -831,6 +833,20 @@ export const assinaturaReajustes = pgTable(
 );
 
 export type AssinaturaReajusteRow = typeof assinaturaReajustes.$inferSelect;
+
+/** Trilha imutável de alterações de catálogo e negociações; sem dados sensíveis. */
+export const assinaturaAuditoriaPrecos = pgTable("nk_assinatura_auditoria_preco", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  empresaId: uuid("empresa_id").references(() => empresas.id, { onDelete: "set null" }),
+  assinaturaId: uuid("assinatura_id").references(() => assinaturas.id, { onDelete: "set null" }),
+  precoId: uuid("preco_id").references(() => assinaturaPrecos.id, { onDelete: "set null" }),
+  acao: text("acao").notNull(),
+  autor: text("autor").notNull(),
+  antes: jsonb("antes").$type<Record<string, unknown>>().notNull().default({}),
+  depois: jsonb("depois").$type<Record<string, unknown>>().notNull().default({}),
+  criadoEm: timestamp("criado_em", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("nk_ass_aud_preco_data_idx").on(t.criadoEm), index("nk_ass_aud_preco_ass_idx").on(t.assinaturaId)]);
+
 
 export type CaixaSessaoRow = typeof caixaSessoes.$inferSelect;
 export type CaixaMovimentoRow = typeof caixaMovimentos.$inferSelect;

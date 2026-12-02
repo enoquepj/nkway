@@ -11,9 +11,10 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ler = (p) => readFile(path.join(root, p), "utf8");
-const [lib, action, resolver, dados, view] = await Promise.all([
+const [lib, action, coreCompra, resolver, dados, view] = await Promise.all([
   ler("src/lib/assinatura.ts"),
   ler("src/server/acoes/assinatura.ts"),
+  ler("src/server/assinaturaContratacao.ts"),
   ler("src/server/assinaturaPrecos.ts"),
   ler("src/server/dados.ts"),
   ler("src/views/Assinatura.tsx"),
@@ -47,7 +48,8 @@ for (const [preco, desconto] of [[-1, 20], [49.9, 101]]) {
   assert.ok(mensagem, "preço/desconto inválido deve falhar fechado");
 }
 
-const compra = action.slice(action.indexOf("export async function contratarAssinaturaCnpj("), action.indexOf("export async function confirmarPagamentoSandbox"));
+assert.match(action, /return contratarAssinaturaCore\(c, bruto\)/);
+const compra = coreCompra.slice(coreCompra.indexOf("export async function contratarAssinaturaCore("));
 assert.match(compra, /const precoCatalogo = await obterPrecoAssinaturaVigente\(planoId\)/);
 assert.match(compra, /precoIdEnviado !== precoCatalogo\.id/);
 assert.equal((compra.match(/precoId: precoCatalogo\.id/g) ?? []).length, 3, "contrato, fatura e auditoria levam a versão usada");

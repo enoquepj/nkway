@@ -37,6 +37,8 @@ const identificada = lib.identificarVersaoDeploy(metadados);
 const desconhecida = lib.identificarVersaoDeploy();
 const servidor = (env = {}) => carregar("src/server/versaoDeploy.ts", { "@/lib/versaoDeploy": lib }, env);
 const core = servidor({ VERCEL: "1", VERCEL_GIT_COMMIT_SHA: SHA, VERCEL_ENV: "production" });
+const precificacao = { vigente: { planoId: "app", precoId: null, valor: 59.9, descontoAnualPct: 20 }, fonte: "fallback" };
+const publica = { obterPrecificacaoPublica: async () => precificacao };
 
 await caso("SHA completo normalizado; prefixo não é identidade", () => {
   assert.equal(lib.normalizarCommitDeploy(` ${SHA.toUpperCase()} `), SHA);
@@ -126,20 +128,20 @@ await caso("cabeçalhos recusam identificação adulterada", () => {
   assert.equal(h["X-NKWAY-Commit"], "nao-identificado");
   assert.equal(h["X-NKWAY-Ambiente"], "desconhecido");
 });
-const rotaVersao = carregar("src/app/api/versao/route.ts", { "@/server/versaoDeploy": core });
+const rotaVersao = carregar("src/app/api/versao/route.ts", { "@/server/versaoDeploy": core, "@/server/precificacaoPublica": publica });
 await caso("API pública identifica sem banco, sessão ou parâmetro de commit", async () => {
   const resposta = await rotaVersao.GET(new Request(`https://exemplo.invalid/api/versao?commit=${OUTRO}`));
   assert.equal(resposta.status, 200);
-  assert.deepEqual(await resposta.json(), identificada);
+  assert.deepEqual(await resposta.json(), { ...identificada, precificacao });
   assert.equal(resposta.headers.get("X-NKWAY-Commit"), SHA);
   assert.equal(rotaVersao.dynamic, "force-dynamic");
   assert.equal(rotaVersao.runtime, "nodejs");
 });
 await caso("API sem metadados é honesta, mesmo em build de produção", async () => {
-  const rota = carregar("src/app/api/versao/route.ts", { "@/server/versaoDeploy": servidor({ NODE_ENV: "production" }) });
+  const rota = carregar("src/app/api/versao/route.ts", { "@/server/versaoDeploy": servidor({ NODE_ENV: "production" }), "@/server/precificacaoPublica": publica });
   const resposta = await rota.GET();
   assert.equal(resposta.status, 200);
-  assert.deepEqual(await resposta.json(), desconhecida);
+  assert.deepEqual(await resposta.json(), { ...desconhecida, precificacao });
 });
 for (const falhar of [false, true]) {
   await caso(`health preserva JSON e status ${falhar ? "500" : "200"}, com identificação`, async () => {
@@ -162,6 +164,7 @@ for (const autenticado of [false, true]) {
     let consultas = 0;
     const rota = carregar("src/app/api/prontidao/route.ts", {
       "@/server/versaoDeploy": core,
+      "@/server/precificacaoPublica": publica,
       "@/lib/session": { contexto: async () => autenticado ? { empresaId: "empresa-da-sessao", empresa: { nome: "Empresa teste" } } : null },
       "@/server/prontidaoCore": { obterProntidao: async (empresaId, empresaNome) => {
         consultas++; assert.equal(empresaId, "empresa-da-sessao");
@@ -172,7 +175,7 @@ for (const autenticado of [false, true]) {
     assert.equal(resposta.status, autenticado ? 200 : 401);
     assert.equal(consultas, autenticado ? 1 : 0);
     const dados = await resposta.json();
-    if (autenticado) assert.deepEqual(dados.versao, identificada);
+    if (autenticado) assert.deepEqual(dados.versao, { ...identificada, precificacao });
     else assert.equal(dados.ok, false);
   });
 }

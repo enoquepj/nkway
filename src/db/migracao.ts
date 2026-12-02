@@ -183,6 +183,7 @@ export async function garantirMigracoesNk() {
   await db.execute(sql`create index if not exists nk_ass_preco_plano_vigencia_idx on nk_assinatura_preco (plano_id, status, vigencia_inicio desc)`);
   await db.execute(sql`create unique index if not exists nk_ass_preco_vigente_plano_uidx on nk_assinatura_preco (plano_id) where status = 'vigente'`);
   await db.execute(sql`alter table nk_assinatura add column if not exists preco_id uuid`);
+  await db.execute(sql`alter table nk_assinatura add column if not exists origem_valor text not null default 'catalogo', add column if not exists observacao_valor text`);
   await db.execute(sql`alter table nk_assinatura_fatura add column if not exists preco_id uuid`);
   await db.execute(sql`
     do $$ begin
@@ -202,7 +203,8 @@ export async function garantirMigracoesNk() {
     values
       ('start', 0.00, 20.00, 'vigente', now(), 'Seed inicial: PLANOS_CFG atual (MEI Start).', 'migracao-20261201'),
       ('me', 49.90, 20.00, 'vigente', now(), 'Seed inicial: PLANOS_CFG atual (ME / Simples).', 'migracao-20261201'),
-      ('loja_mais', 99.90, 20.00, 'vigente', now(), 'Seed inicial: PLANOS_CFG atual (Loja+).', 'migracao-20261201')
+      ('loja_mais', 99.90, 20.00, 'vigente', now(), 'Seed inicial: PLANOS_CFG atual (Loja+).', 'migracao-20261201'),
+      ('app', 59.90, 20.00, 'vigente', now(), 'Plano Android separado do ERP; somente novas contratações.', 'migracao-e7-e8')
     on conflict (plano_id) where status = 'vigente' do nothing
   `);
 
@@ -238,6 +240,9 @@ export async function garantirMigracoesNk() {
   await db.execute(sql`create index if not exists nk_ass_reajuste_empresa_data_idx on nk_assinatura_reajuste (empresa_id, proposta_em desc)`);
   await db.execute(sql`create index if not exists nk_ass_reajuste_ass_status_idx on nk_assinatura_reajuste (assinatura_id, status)`);
   await db.execute(sql`create unique index if not exists nk_ass_reajuste_aberto_ass_uidx on nk_assinatura_reajuste (assinatura_id) where status in ('proposta','aceita_pendente_gateway')`);
+  await db.execute(sql`create table if not exists nk_assinatura_auditoria_preco (id uuid primary key default gen_random_uuid(), empresa_id uuid references nk_empresa(id) on delete set null, assinatura_id uuid references nk_assinatura(id) on delete set null, preco_id uuid references nk_assinatura_preco(id) on delete set null, acao text not null, autor text not null, antes jsonb not null default '{}'::jsonb, depois jsonb not null default '{}'::jsonb, criado_em timestamptz not null default now())`);
+  await db.execute(sql`create index if not exists nk_ass_aud_preco_data_idx on nk_assinatura_auditoria_preco (criado_em desc)`);
+  await db.execute(sql`create index if not exists nk_ass_aud_preco_ass_idx on nk_assinatura_auditoria_preco (assinatura_id)`);
 
   // Etapa 1 (2026) — quebra de caixa e homologação: ADITIVO, sem RLS, sem tocar no legado.
   await db.execute(sql`

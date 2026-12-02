@@ -11,6 +11,7 @@ import {
   requisicaoEhHttps,
 } from "@/lib/sessaoCookie";
 import { ENV_DEV_EMAILS, bloqueioVigente, lerBloqueio, temAcessoPlataforma } from "@/lib/plataforma";
+import { conferirScrypt } from "@/lib/cripto";
 
 const COOKIE = NOME_COOKIE_SESSAO;
 const MAX_AGE = IDADE_COOKIE_SESSAO_SEGUNDOS;
@@ -139,6 +140,7 @@ export function hashSenha(senha: string): string {
 
 /** Confere a senha com o segredo atual e, se preciso, com os anteriores (ver comentário acima). */
 export function confereSenha(senha: string, armazenada: string): boolean {
+  if (armazenada.startsWith("scrypt$")) return conferirScrypt(senha, armazenada);
   const [, salt, hash] = (armazenada || "").split(".");
   if (!salt || !hash) return false;
   let confere = false;
@@ -153,6 +155,7 @@ export function confereSenha(senha: string, armazenada: string): boolean {
  * Quem chama deve regravar com `hashSenha(senha)`. Nunca devolve `true` para senha errada.
  */
 export function senhaPrecisaRegravar(senha: string, armazenada: string): boolean {
+  if (armazenada.startsWith("scrypt$")) return false;
   const [, salt, hash] = (armazenada || "").split(".");
   if (!salt || !hash) return false;
   if (mesmoHash(hmacSenha(senha, salt, segredo()), hash)) return false;

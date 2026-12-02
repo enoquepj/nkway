@@ -307,5 +307,5 @@ export function validarCartaoLuhn(numeroCartao: string | null | undefined): bool
 }
 
 export function planoPagoValido(planoId: string): boolean {
-  return PLANOS_CFG.some((p) => p.id === planoId && p.preco > 0);
+  return planoId === "app" || PLANOS_CFG.some((p) => p.id === planoId && p.preco > 0);
 }

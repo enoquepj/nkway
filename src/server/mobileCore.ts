@@ -10,15 +10,16 @@
  * delta por `atualizado_em`, clientes completos e config do PDV sanitizada). Escritas
  * (vendas/caixa) ficam para as etapas seguintes, reaproveitando os mesmos núcleos.
  */
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
-import { clientes, empresas, pdvConfigs, produtos, usuarios } from "@/db/schema";
+import { assinaturas, clientes, empresas, pdvConfigs, produtos, usuarios } from "@/db/schema";
 import { confereSenha, hashSenha, senhaPrecisaRegravar } from "@/lib/session";
 import { ENV_DEV_EMAILS, bloqueioVigente, lerBloqueio, temAcessoPlataforma } from "@/lib/plataforma";
 import { normalizarPerfil, permissoesDoPerfil, rotuloPerfil, type PermissaoAcao } from "@/lib/permissoes";
 import { PDV_IMPRESSAO_PADRAO, sanitizarConfigPdvImpressao, type PdvImpressaoConfig } from "@/lib/pdvImpressao";
-import { bearerDeAuthorization, lerTokenMobile } from "@/lib/mobileToken";
+import { bearerDeAuthorization, lerTokenMobile } from "@/lib/sessao";
 import { registrarAuditoria } from "@/server/auditoria";
+import { nivelAcesso, type AcessoMobile } from "@/lib/acesso";
 
 type Empresa = typeof empresas.$inferSelect;
 type Usuario = typeof usuarios.$inferSelect;
@@ -31,6 +32,7 @@ export type ContextoMobile = {
   bloqueada: boolean;
   somenteLeitura: boolean;
   permissoes: PermissaoAcao[];
+  acesso: AcessoMobile;
 };
 
 /** DTO seguro do usuário: NUNCA expõe `senhaHash`. */
@@ -76,13 +78,17 @@ export async function contextoMobile(request: Request): Promise<ContextoMobile |
   if (!usuario || usuario.ativo === false) return null;
   const plataforma = temAcessoPlataforma(usuario, process.env[ENV_DEV_EMAILS]);
   const vigente = bloqueioVigente(lerBloqueio(empresa.fiscal), new Date());
+  const cadastroMobile = Boolean((empresa.fiscal as Record<string, unknown> | null)?.mobileCadastro);
+  const [assinatura] = cadastroMobile ? await db.select({ status: assinaturas.status }).from(assinaturas).where(eq(assinaturas.empresaId, empresa.id)).orderBy(desc(assinaturas.createdAt)).limit(1) : [];
+  const acesso = nivelAcesso({ trialUntil: empresa.trialUntil, cadastroMobile, assinaturaStatus: assinatura?.status });
   return {
     empresa,
     usuario,
     empresaId: empresa.id,
     plataforma,
-    bloqueada: vigente.ativo && vigente.modo === "total" && !plataforma,
-    somenteLeitura: vigente.ativo && vigente.modo === "leitura" && !plataforma,
+    bloqueada: (acesso.bloqueada || (vigente.ativo && vigente.modo === "total")) && !plataforma,
+    somenteLeitura: (acesso.somenteLeitura || (vigente.ativo && vigente.modo === "leitura")) && !plataforma,
+    acesso,
     permissoes: permissoesDoPerfil(usuario.papel),
   };
 }

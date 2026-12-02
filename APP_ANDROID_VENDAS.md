@@ -1,3 +1,16 @@
+## E7 — pendência confirmada e implementação compatível (2026-12-01)
+
+A E7 estava pendente porque o ERP `main` `3e6edd1` não tinha `POST /api/mobile/cadastro` nem `POST /api/mobile/assinatura`; ambas retornavam 404. O app separado não era a causa. Foram implementadas no ERP, reutilizando `nk_empresa`, `nk_usuario`, token HMAC mobile, núcleo de assinatura/Asaas e catálogo E8 existente. Cadastro retorna 201/400 JSON, trial D1 de 14 dias, carência 3, leitura 30 e bloqueio; senha nova usa scrypt com compatibilidade HMAC. O plano Android é separado (`app`, R$ 59,90).
+
+E8 foi adaptado ao schema real: `nk_assinatura_preco`, `nk_assinatura_reajuste`, `nk_assinatura_auditoria_preco`, `preco_id` existente e colunas aditivas `origem_valor`/`observacao_valor`. `/tecnica` e APIs técnicas reutilizam os núcleos de `/plataforma`; token técnico exige `NKWAY_TECH_TOKEN` (sem fallback hardcoded). Migração local aplicada duas vezes sem erro; suíte E7/E8 26/26, incluindo contratação PIX sandbox e proteção do contrato após correção simulada de tabela. Nenhuma migração ou deploy foi feito no Supabase/Vercel de produção nesta sessão.
+
+## Atualização de retomada — 2026-12-01
+
+Validação local do ERP nesta sessão: typegen, TypeScript, build, `build_and_start`, smoke 65/65, diagnóstico 240/240 e ações 172/0. O app separado passou com 9 testes e bundles Expo web/Android.
+Produção e `main`: `3e6edd1b3c44165f877653c765cf4af3a5b3dd9a` (`3e6edd1`). Etapa 3 mobile e Fase 1 PWA presentes no código publicado; `/instalar-app` e manifest 200, rotas autenticadas 401 sem bearer. A Fase 2 foi criada em `/tmp/nkway-app` (repo/pasta separado), com fontes em `downloads/nkway-app/`. TypeScript, 9 testes puros e bundles Expo web/Android passaram. Não houve publicação remota do app nem teste em aparelho físico.
+
+O commit atual também contém E8 Etapa 5 de assinatura; isso não altera o roadmap Android e não foi modificado nesta sessão. Não presumir migração aplicada no Supabase apenas pelo health.
+
 # APP ANDROID DE VENDAS — NKWAY (estudo de mercado + arquitetura)
 
 > **Status: ETAPAS 1 e 2 PUBLICADAS (2026-11-17, `main` `7e8c148`); ETAPA 3 (CAIXA) e ETAPA 4 · FASE 1 (piloto PWA/TWA) implementadas localmente sobre a mesma base, aguardando publicação. Próxima: Etapa 4 · Fase 2 (app React Native/Expo em repo separado).**

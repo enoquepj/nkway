@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ler = (p) => readFile(path.join(root, p), "utf8");
-const [action, page, view, component, service, schema] = await Promise.all([
+const [action, nucleo, page, view, component, service, schema] = await Promise.all([
   ler("src/server/acoes/plataformaPrecos.ts"),
+  ler("src/server/precificacao.ts"),
   ler("src/app/(painel)/plataforma/page.tsx"),
   ler("src/views/Plataforma.tsx"),
   ler("src/views/PlataformaPrecos.tsx"),
@@ -17,12 +18,12 @@ const [action, page, view, component, service, schema] = await Promise.all([
 ]);
 
 assert.match(action, /exigirPlataforma\("plataforma\.comercial"\)/, "Server Action exige permissão interna comercial");
-assert.match(action, /PLANOS_EDITAVEIS = \["me", "loja_mais"\]/, "plano gratuito não pode ser monetizado por esta tela");
-assert.match(action, /motivo.length < 5/, "motivo de correção é obrigatório");
-assert.match(action, /\.update\(assinaturaPrecos\)/, "encerra versão anterior do catálogo");
-assert.match(action, /\.insert\(assinaturaPrecos\)/, "cria nova versão do catálogo");
-assert.doesNotMatch(action, /\.update\(assinaturas\)|\.update\(assinaturaFaturas\)|gatewaySubscriptionId|atualizarValorAsaas/, "não altera contrato, fatura ou gateway existente");
-assert.match(action, /contratosAtualizados: 0/, "resposta confirma zero contratos alterados");
+assert.match(nucleo, /PLANOS_EDITAVEIS = \["me", "loja_mais", "app"\]/, "plano gratuito não pode ser monetizado por esta tela");
+assert.match(nucleo, /motivo.length < 5/, "motivo de correção é obrigatório");
+assert.match(nucleo, /\.update\(assinaturaPrecos\)/, "encerra versão anterior do catálogo");
+assert.match(nucleo, /\.insert\(assinaturaPrecos\)/, "cria nova versão do catálogo");
+assert.doesNotMatch(nucleo, /\.update\(assinaturas\)|\.update\(assinaturaFaturas\)|gatewaySubscriptionId|atualizarValorAsaas/, "não altera contrato, fatura ou gateway existente");
+assert.match(nucleo, /contratosAtualizados: 0/, "resposta confirma zero contratos alterados");
 assert.match(page, /podeComercial \? listarHistoricoPrecosAssinatura\(\)/, "histórico é consultado só para quem tem permissão comercial");
 assert.match(view, /aba === "precos" && permissoes\.comercial/, "aba só renderiza para permissão comercial");
 assert.match(component, /novas contratações/, "UI informa escopo da correção");

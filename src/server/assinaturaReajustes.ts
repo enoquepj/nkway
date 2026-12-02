@@ -15,6 +15,9 @@ export type AssinaturaReajustePainel = {
   status: string;
   gateway: string;
   valorCicloContratado: number;
+  precoId: string | null;
+  origemValor: string;
+  observacaoValor: string | null;
   valorCatalogoSugerido: number | null;
   precoIdSugerido: string | null;
   propostaAberta: boolean;
@@ -65,6 +68,9 @@ export async function carregarPainelNegociacaoAssinaturas(): Promise<PainelNegoc
         gateway: assinaturas.gateway,
         gatewaySubscriptionId: assinaturas.gatewaySubscriptionId,
         valorCiclo: assinaturas.valorCiclo,
+        precoId: assinaturas.precoId,
+        origemValor: assinaturas.origemValor,
+        observacaoValor: assinaturas.observacaoValor,
       })
       .from(assinaturas)
       .innerJoin(empresas, eq(empresas.id, assinaturas.empresaId))
@@ -133,6 +139,9 @@ export async function carregarPainelNegociacaoAssinaturas(): Promise<PainelNegoc
       status: contrato.status,
       gateway: contrato.gateway,
       valorCicloContratado: Number(contrato.valorCiclo),
+      precoId: contrato.precoId,
+      origemValor: contrato.origemValor || "catalogo",
+      observacaoValor: contrato.observacaoValor,
       valorCatalogoSugerido,
       precoIdSugerido: preco?.id ?? null,
       propostaAberta: abertas.has(contrato.id),

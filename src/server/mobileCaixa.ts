@@ -32,6 +32,7 @@ import {
   obterEstadoGavetaSessao,
 } from "@/server/caixaCore";
 import { corpo, texto } from "@/server/tenant";
+import { normalizarCorpoPdv } from "@/lib/pdv";
 
 export type RespostaMobile = { status: number; body: Record<string, unknown> };
 
@@ -65,7 +66,7 @@ function fila(bruto: unknown): { idFila: string | null; erro?: RespostaMobile } 
 export async function abrirCaixaMobile(c: ContextoMobile, bruto: unknown): Promise<RespostaMobile> {
   const negado = autorizar(c, "caixa.abrir");
   if (negado) return negado;
-  const input = corpo<{ saldoInicial?: unknown; terminal?: unknown; observacao?: unknown; operadorNome?: unknown; idFila?: unknown }>(bruto);
+  const input = corpo<{ saldoInicial?: unknown; terminal?: unknown; observacao?: unknown; operadorNome?: unknown; idFila?: unknown }>(normalizarCorpoPdv(bruto));
   const f = fila(input.idFila);
   if (f.erro) return f.erro;
   const r = await abrirSessaoCaixa({
@@ -85,7 +86,7 @@ export async function abrirCaixaMobile(c: ContextoMobile, bruto: unknown): Promi
 export async function movimentarCaixaMobile(c: ContextoMobile, bruto: unknown): Promise<RespostaMobile> {
   const negado = autorizar(c, "caixa.movimentar");
   if (negado) return negado;
-  const input = corpo<{ sessaoId?: unknown; tipo?: unknown; forma?: unknown; valor?: unknown; motivo?: unknown; idFila?: unknown }>(bruto);
+  const input = corpo<{ sessaoId?: unknown; tipo?: unknown; forma?: unknown; valor?: unknown; motivo?: unknown; idFila?: unknown }>(normalizarCorpoPdv(bruto));
   const f = fila(input.idFila);
   if (f.erro) return f.erro;
   const r = await movimentarSessaoCaixa({
@@ -118,7 +119,7 @@ export async function fecharCaixaMobile(c: ContextoMobile, bruto: unknown): Prom
     gerenteEmail?: unknown;
     gerenteSenha?: unknown;
     idFila?: unknown;
-  }>(bruto);
+  }>(normalizarCorpoPdv(bruto));
   const f = fila(input.idFila);
   if (f.erro) return f.erro;
 
@@ -174,7 +175,7 @@ export async function fecharCaixaMobile(c: ContextoMobile, bruto: unknown): Prom
 export async function homologarCaixaMobile(c: ContextoMobile, bruto: unknown): Promise<RespostaMobile> {
   const negado = autorizar(c, "caixa.homologar");
   if (negado) return negado;
-  const input = corpo<{ quebraId?: unknown; senha?: unknown }>(bruto);
+  const input = corpo<{ quebraId?: unknown; senha?: unknown }>(normalizarCorpoPdv(bruto));
   const r = await homologarQuebra({
     empresaId: c.empresaId,
     usuario: c.usuario,

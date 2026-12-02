@@ -1,3 +1,7 @@
+ATUALIZAÇÃO E7 — 2026-12-01: o ERP recebeu POST /api/mobile/cadastro e /api/mobile/assinatura (rotas ausentes no main 3e6edd1). O app separado pode consumir os endpoints; não é necessário criar outro backend. E8 /tecnica reutiliza o catálogo e reajustes existentes. Suíte E7/E8 26/26 local.
+
+ATUALIZAÇÃO — 2026-12-01: base web 3e6edd1b3c44165f877653c765cf4af3a5b3dd9a. Fase 2 criada separadamente em /tmp/nkway-app e entregue em downloads/nkway-app/. Login, SQLite, sync delta/WorkManager, outbox, câmera, carrinho, pagamento, recibo e caixa implementados; 9 testes e bundles web/Android passaram. Próximo passo: publicar no repo separado e testar em aparelho físico; não publicar o app dentro do ERP.
+
 CONTINUAR NKWAY — PRÓXIMO CHAT (ETAPA 4 · APP ANDROID)
 
 Cole este bloco inteiro como primeira mensagem da próxima conversa.

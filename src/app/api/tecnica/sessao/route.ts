@@ -1,0 +1,7 @@
+import { NextResponse } from "next/server";
+import { ApiError, json, lerJson, responderErro, texto } from "@/lib/api";
+import { COOKIE_TECNICA, TTL_TECNICA, conferirTokenTecnico, cookieSeguro, criarCookieTecnico, sessaoTecnica, tokenTecnicoConfigurado } from "@/lib/tecnica";
+export const dynamic = "force-dynamic";
+export async function GET() { try { const s = await sessaoTecnica(); return json({ ok: true, autenticado: Boolean(s), configurado: tokenTecnicoConfigurado(), modo: s?.modo ?? null, autor: s?.autor ?? null }); } catch (e) { return responderErro(e); } }
+export async function POST(request: Request) { try { if (!tokenTecnicoConfigurado()) throw new ApiError("NKWAY_TECH_TOKEN não configurado. Configure o segredo na Vercel.", 503); const b = await lerJson(request); if (!conferirTokenTecnico(texto(b.token, 512))) throw new ApiError("Token técnico inválido.", 401); const r = NextResponse.json({ ok: true, autenticado: true, autor: "Área técnica (token)" }, { headers: { "Cache-Control": "no-store" } }); r.cookies.set(COOKIE_TECNICA, criarCookieTecnico(), { httpOnly: true, sameSite: "lax", secure: cookieSeguro(request), path: "/", maxAge: TTL_TECNICA }); return r; } catch (e) { return responderErro(e); } }
+export async function DELETE(request: Request) { const r = NextResponse.json({ ok: true, autenticado: false }, { headers: { "Cache-Control": "no-store" } }); r.cookies.set(COOKIE_TECNICA, "", { httpOnly: true, sameSite: "lax", secure: cookieSeguro(request), path: "/", maxAge: 0, expires: new Date(0) }); return r; }

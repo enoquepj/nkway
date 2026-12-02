@@ -7,6 +7,7 @@ export type VersaoDeploy = {
   commitCurto: string | null;
   ambiente: AmbienteDeploy;
   origem: "vercel" | "indisponivel";
+  precificacao?: { vigente: { planoId: string; precoId: string | null; valor: number; descontoAnualPct: number }; fonte: string };
 };
 
 export const ROTULO_AMBIENTE_DEPLOY: Record<AmbienteDeploy, string> = {
@@ -49,7 +50,8 @@ export function versaoDeployValida(valor: unknown): valor is VersaoDeploy {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return false;
   const v = valor as Record<string, unknown>;
   const chaves = ["identificado", "commit", "commitCurto", "ambiente", "origem"];
-  if (Object.keys(v).length !== chaves.length || !chaves.every((chave) => Object.hasOwn(v, chave))) return false;
+  if (!chaves.every((chave) => Object.hasOwn(v, chave)) || Object.keys(v).some(k => !chaves.includes(k) && k !== "precificacao")) return false;
+  if (Object.hasOwn(v, "precificacao")) { const p = v.precificacao as Record<string, unknown> | null; const vigente = p?.vigente as Record<string, unknown> | undefined; if (!p || !vigente || vigente.planoId !== "app" || typeof vigente.valor !== "number" || !Number.isFinite(vigente.valor) || vigente.valor < 0 || typeof vigente.descontoAnualPct !== "number" || (vigente.precoId !== null && typeof vigente.precoId !== "string") || !["catalogo", "fallback"].includes(String(p.fonte))) return false; }
   if (v.origem !== "vercel" && v.origem !== "indisponivel") return false;
   const esperado = identificarVersaoDeploy({
     vercel: v.origem === "vercel" ? "1" : undefined,
