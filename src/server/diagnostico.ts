@@ -36,6 +36,7 @@ import {
   gerarPayloadPixEmv,
   validarCartaoLuhn,
   validarCnpjAssinatura,
+  validarDocumentoAssinatura,
   validarLinhaDigitavelBoleto,
   validarPayloadPixEmv,
 } from "@/lib/assinatura";
@@ -2508,13 +2509,17 @@ export async function rodarDiagnostico(empresaId: string, usuarioId: string): Pr
   ok("xmlv-4", "Exportação XML", "Coluna xml_fiscal íntegra em nk_venda (nenhum DAV ou XML malformado)", xmlBancoIntegro, `${qtd(vendasComXml.length, "venda")} com XML real armazenado`, true);
 
   /* ------------------------------ Item 6: assinatura recorrente por CNPJ */
-  const cnpjAssValido = validarCnpjAssinatura(empresa?.cnpj ?? "23.567.891/0001-74").ok;
+  const cnpjAssValido = validarDocumentoAssinatura(empresa?.cnpj ?? "23.567.891/0001-74").ok;
   const cnpjAssInvalido = !validarCnpjAssinatura("11.111.111/1111-11").ok;
+  const cpfAssValido = validarDocumentoAssinatura("123.456.789-09").ok;
+  const cpfAssInvalido = !validarDocumentoAssinatura("111.111.111-11").ok;
   const calcMensal = calcularPrecoAssinatura("me", "mensal");
   const calcAnual = calcularPrecoAssinatura("me", "anual");
   const calculoAssOk =
     cnpjAssValido &&
     cnpjAssInvalido &&
+    cpfAssValido &&
+    cpfAssInvalido &&
     round2(calcMensal.valorCiclo) === 49.9 &&
     round2(calcAnual.mensalEquivalente) === 39.92 &&
     round2(calcAnual.valorCiclo) === round2(39.92 * 12) &&
@@ -2559,7 +2564,7 @@ export async function rodarDiagnostico(empresaId: string, usuarioId: string): Pr
     authorizationHeader: "",
   });
 
-  ok("ass-1", "Assinatura CNPJ", "Recorrência exige CNPJ com DV real e calcula ciclo anual com -20%", calculoAssOk, `mensal R$ ${calcMensal.valorCiclo.toFixed(2)} · anual R$ ${calcAnual.valorCiclo.toFixed(2)}`, true);
+  ok("ass-1", "Assinatura CPF/CNPJ", "Recorrência exige CPF ou CNPJ com DV real e calcula ciclo anual com -20%", calculoAssOk, `mensal R$ ${calcMensal.valorCiclo.toFixed(2)} · anual R$ ${calcAnual.valorCiclo.toFixed(2)}`, true);
   ok("ass-2", "Assinatura CNPJ", "Payload PIX EMV gera CRC-16/CCITT válido e cabe no QR Code SVG", pixAssOk, `${pixEmvProbe.length} bytes · CRC ${pixEmvProbe.slice(-4)}`, true);
   ok("ass-3", "Assinatura CNPJ", "Boleto registrado gera linha digitável FEBRABAN de 47 dígitos válida", boletoAssOk, `${soDigitos(boletoProbe).length} dígitos (Mod-10 e Mod-11)`, true);
   ok("ass-4", "Assinatura CNPJ", "Validação Luhn de cartão ativa e nenhum PAN/CVV armazenado no banco", luhnOk, "somente bandeira e 4 últimos dígitos", true);

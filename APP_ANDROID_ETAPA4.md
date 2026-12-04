@@ -1,3 +1,7 @@
+## E7 — pessoa física no cadastro (2026-12-04)
+
+`POST /api/mobile/cadastro` aceita **CPF (11 dígitos com DV) ou CNPJ (14 dígitos com DV)**; o campo continua sendo `cnpj` (o app envia nele os dígitos do CPF) e também aceita `cpf`/`documento`. O tipo de pessoa fica em `nk_empresa.fiscal.tipoPessoa` ("F" ou "J") e não sai no contrato. `POST /api/mobile/assinatura` cobra no CPF ou no CNPJ (campo `cpfCnpj` do Asaas); contratar com um CNPJ regulariza a conta para "J". Conta de pessoa física não emite NF-e/NFC-e: o emissor exige CNPJ válido e recusa com rejeição da SEFAZ. O cadastro do site (web) continua só CNPJ.
+
 ## E7 — integração com o ERP (2026-12-01)
 
 O ERP recebeu `POST /api/mobile/cadastro` e `POST /api/mobile/assinatura`; o app separado pode consumir essas rotas sem criar outro backend. A E7 estava pendente por ausência dessas rotas no main, não por infraestrutura. Suíte local E7/E8: 26/26.
@@ -83,6 +87,9 @@ Variável do app: `EXPO_PUBLIC_API_BASE` (URL pública, **não é segredo**). Ne
 | POST | `/api/mobile/caixa/fechar` | `caixa.fechar` | `{ valoresInformados: { dinheiro: "1.601,00", ... }, justificativa?, gerenteEmail?, gerenteSenha?, sessaoId?, idFila? }` → `{ diverge, pendenteHomologacao }` — **nunca** esperados. |
 | POST | `/api/mobile/caixa/homologar` | `caixa.homologar` | `{ quebraId, senha }` — PIN do próprio usuário do token. |
 | POST | `/api/mobile/entrar-web` | token no corpo do formulário | **Ponte de sessão para as páginas do site abertas na WebView do app** (o app continua em modo anônimo). Formulário `{ token, para: "/produtos" }` → **303** para a página com o cookie httpOnly do login do site; **401** token ausente/inválido; **400** página fora da lista (`/`, `/produtos`, `/clientes`, `/pdv`, `/caixa`, `/estoque`, `/financeiro`, `/relatorios`, `/config`, `/usuarios`); **405** em GET. O token nunca vai na URL. |
+
+| POST | `/api/mobile/cadastro` | — | `{ empresa, cnpj (CPF de 11 ou CNPJ de 14 dígitos), nome, email, senha (6–128), telefone?, uf, municipio?, regime?, porte? }` → **201** `{ token, tokenType, expiresIn, usuario, empresa, acesso }`; **400** com `campo` (`cnpj` para documento inválido). A empresa nasce com `fiscal.tipoPessoa` "F" ou "J". |
+| GET / POST | `/api/mobile/assinatura` | `config.gerenciar` no POST | GET: plano vigente, assinatura e fatura. POST: `{ planoId, ciclo?, formaPagamento: "pix"\|"boleto"\|"cartao", precoId, cnpj? }` → **200**; **409** se o preço mudou; **400** para documento inválido. O documento do faturamento pode ser CPF ou CNPJ. |
 
 **Erros:** 401 (token expirado → login), 403 (permissão ou bloqueio total/somente leitura), 400 (regra de negócio, com `erro` em português), 500 genérico. Todas as respostas são `no-store`. O tenant vem **sempre** do token, nunca da URL.
 

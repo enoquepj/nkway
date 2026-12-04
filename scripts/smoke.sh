@@ -285,11 +285,17 @@ else
   marca $MOBCX "caixa mobile: núcleo do web, valores em texto, DIVERGE, PIN de gerente e gaveta (21 cenários)"
   if [[ $MOBCX -ne 0 ]]; then tail -40 /tmp/nk-mobile-caixa.log; fi
 
-  echo "→ E7 + E8 (cadastro e assinatura pelo app, preço travado, régua D1 e as 27 UFs)"
+  echo "→ E7 + E8 (cadastro e assinatura pelo app, preço travado, régua D1, as 27 UFs e CPF)"
   node --experimental-strip-types scripts/testar-e7-e8.mjs "$BASE" > /tmp/nk-e7-e8.log 2>&1
   E7E8=$?
-  marca $E7E8 "E7+E8: cadastro/assinatura mobile, trava de preço, D1 e empresa de SP (28 verificações)"
+  marca $E7E8 "E7+E8: cadastro/assinatura mobile, trava de preço, D1, empresa de SP e pessoa física (31 verificações)"
   if [[ $E7E8 -ne 0 ]]; then tail -40 /tmp/nk-e7-e8.log; fi
+
+  echo "→ Pessoa física (CPF no cadastro, tipo de pessoa e assinatura no CPF)"
+  node --experimental-strip-types scripts/testar-pessoa-fisica.mjs "$BASE" > /tmp/nk-pessoa-fisica.log 2>&1
+  PF=$?
+  marca $PF "pessoa física: cadastro com CPF, fiscal.tipoPessoa e assinatura no CPF (14 verificações)"
+  if [[ $PF -ne 0 ]]; then tail -40 /tmp/nk-pessoa-fisica.log; fi
 fi
 
 echo

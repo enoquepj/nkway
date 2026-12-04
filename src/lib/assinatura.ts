@@ -2,7 +2,7 @@
  * NKWAY — Regras de domínio de Assinatura Comercial e Recorrência por CNPJ.
  * Módulo puro (sem dependências Node), compartilhado entre interface, Server Actions e testes.
  */
-import { PLANOS_CFG, hojeISO, planoById, round2, soDigitos, somaDias, validarCnpj } from "@/lib/dominio";
+import { PLANOS_CFG, hojeISO, planoById, round2, soDigitos, somaDias, validarCnpj, validarCpf } from "@/lib/dominio";
 
 export const CICLOS_ASSINATURA = ["mensal", "anual"] as const;
 export type CicloAssinatura = (typeof CICLOS_ASSINATURA)[number];
@@ -116,6 +116,7 @@ export function calcularProximoVencimento(baseIso: string | null | undefined, ci
   return somaDias(ref, ciclo === "anual" ? 365 : 30);
 }
 
+/** Somente CNPJ (contas B2B). Para contas criadas pelo app use `validarDocumentoAssinatura`. */
 export function validarCnpjAssinatura(cnpj: string | null | undefined): { ok: true; cnpj14: string } | { ok: false; erro: string } {
   const limpo = soDigitos(cnpj);
   if (limpo.length !== 14) {
@@ -125,6 +126,29 @@ export function validarCnpjAssinatura(cnpj: string | null | undefined): { ok: tr
     return { ok: false, erro: "CNPJ inválido para faturamento: os dígitos verificadores não conferem." };
   }
   return { ok: true, cnpj14: limpo };
+}
+
+export type DocumentoAssinatura = { ok: true; documento: string; tipoPessoa: "F" | "J" } | { ok: false; erro: string };
+
+/**
+ * Documento usado no faturamento da assinatura: CPF (11 dígitos, pessoa física) ou CNPJ (14, pessoa jurídica).
+ * O gateway (Asaas) recebe o mesmo número no campo `cpfCnpj`; a NFS-e da assinatura sai para o titular do documento.
+ */
+export function validarDocumentoAssinatura(documento: string | null | undefined): DocumentoAssinatura {
+  const limpo = soDigitos(documento);
+  if (limpo.length === 11) {
+    if (!validarCpf(limpo)) {
+      return { ok: false, erro: "CPF inválido para faturamento: os dígitos verificadores não conferem." };
+    }
+    return { ok: true, documento: limpo, tipoPessoa: "F" };
+  }
+  if (limpo.length !== 14) {
+    return { ok: false, erro: "Informe um CPF (11 dígitos) ou um CNPJ (14 dígitos) válido para a assinatura." };
+  }
+  if (!validarCnpj(limpo)) {
+    return { ok: false, erro: "CNPJ inválido para faturamento: os dígitos verificadores não conferem." };
+  }
+  return { ok: true, documento: limpo, tipoPessoa: "J" };
 }
 
 /* ------------------------------------------- PIX EMV BR Code + CRC-16 CCITT */

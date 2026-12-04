@@ -7,11 +7,14 @@ import { db, pegarPool } from "../src/db/index.ts";
 const base = process.env.BASE_URL || process.argv[2] || "http://127.0.0.1:3000";
 const url = new URL(base);
 if (!["127.0.0.1", "localhost"].includes(url.hostname) && process.env.NKWAY_PERMITIR_SUITE_REMOTA !== "1") throw new Error("Suíte com escrita permitida somente em localhost; use NKWAY_PERMITIR_SUITE_REMOTA=1 explicitamente.");
-let empresaId = ""; let empresaSpId = ""; let token = ""; let precoId = ""; let assinaturaId = ""; let pass = 0;
+let empresaId = ""; let empresaSpId = ""; let empresaPfId = ""; let token = ""; let tokenPf = ""; let precoId = ""; let assinaturaId = ""; let pass = 0;
 const email = `e7-${randomUUID().slice(0, 8)}@teste.nkway.invalid`;
 const senha = "TesteE7!123";
 function cnpj(base) { const b = base.padEnd(12, "0").slice(0, 12); const dv = v => { let p=v.length-7,s=0; for(const n of v){s+=Number(n)*p--;if(p<2)p=9;}const r=s%11;return r<2?0:11-r; }; const d=dv(b); return `${b}${d}${dv(`${b}${d}`)}`; }
+/** CPF válido (11 dígitos) a partir de uma base de 9 dígitos. */
+function cpf(base9) { const b = base9.padEnd(9, "0").slice(0, 9); const dv = v => { let s = 0; for (let i = 0; i < v.length; i++) s += Number(v[i]) * (v.length + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; }; const d1 = dv(b); return `${b}${d1}${dv(`${b}${d1}`)}`; }
 const documento = cnpj(String(Date.now()).slice(-12));
+const documentoPf = cpf(String(Date.now()).slice(-9));
 async function req(path, body, bearer) { const r = await fetch(`${base}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); const json = await r.json().catch(() => ({})); return { status: r.status, json }; }
 async function caso(nome, fn) { await fn(); pass++; console.log(`  ok ${nome}`); }
 try {
@@ -30,6 +33,27 @@ try {
   await caso("e-mail duplicado é 400", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Outra Loja",nome:"Teste",email,senha,cnpj:cnpj(String(Date.now()-1).slice(-12))})).status,400));
   await caso("CNPJ duplicado é 400", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Outra Loja",nome:"Teste",email:`outro-${email}`,senha,cnpj:documento})).status,400));
   await caso("cadastro aceita empresa de São Paulo (27 UFs)", async () => { const r=await req("/api/mobile/cadastro",{empresa:"Loja SP Teste",nome:"Teste SP",email:`sp-${email}`,senha,cnpj:cnpj(String(Date.now()+777).slice(-12)),telefone:"11999991234",uf:"SP"}); assert.equal(r.status,201,JSON.stringify(r.json)); empresaSpId=r.json.empresa.id; assert.equal(r.json.empresa.uf,"SP"); const invalida=await req("/api/mobile/cadastro",{empresa:"Loja UF Errada",nome:"Teste",email:`xx-${email}`,senha,cnpj:cnpj(String(Date.now()+999).slice(-12)),telefone:"11999991234",uf:"XX"}); assert.equal(invalida.status,400); assert.equal(invalida.json.campo,"uf"); });
+  await caso("CPF inválido recusado", async () => {
+    assert.equal((await req("/api/mobile/cadastro",{empresa:"Bar Teste",nome:"Teste",email:`cpf-${email}`,senha,cnpj:"11111111111"})).status,400);
+    const errado = `${documentoPf.slice(0,9)}${(Number(documentoPf[9])+1)%10}${documentoPf[10]}`;
+    assert.equal((await req("/api/mobile/cadastro",{empresa:"Bar Teste",nome:"Teste",email:`cpf2-${email}`,senha,cnpj:errado})).status,400);
+    assert.equal((await req("/api/mobile/cadastro",{empresa:"Bar Teste",nome:"Teste",email:`cpf3-${email}`,senha,cnpj:"1234567890"})).status,400);
+  });
+  await caso("cadastro com CPF cria pessoa física (201) e grava fiscal.tipoPessoa = F", async () => {
+    const r=await req("/api/mobile/cadastro",{empresa:"Bar do Zé",nome:"Zé da Silva",email:`pf-${email}`,senha,cnpj:documentoPf,telefone:"69999991234",uf:"RO"});
+    assert.equal(r.status,201,JSON.stringify(r.json)); empresaPfId=r.json.empresa.id; tokenPf=r.json.token; assert.ok(tokenPf);
+    assert.equal(r.json.empresa.cnpj,`${documentoPf.slice(0,3)}.${documentoPf.slice(3,6)}.${documentoPf.slice(6,9)}-${documentoPf.slice(9)}`);
+    assert.equal(Object.hasOwn(r.json.empresa,"fiscal"),false);
+    const d=await db.execute(sql`select fiscal->>'tipoPessoa' as tipo from nk_empresa where id=${empresaPfId}::uuid`);
+    assert.equal(d.rows[0].tipo,"F");
+  });
+  await caso("assinatura com CPF grava documento de 11 dígitos", async () => {
+    const r=await req("/api/mobile/assinatura",{planoId:"app",formaPagamento:"pix",precoId},tokenPf);
+    assert.equal(r.status,200,JSON.stringify(r.json));
+    const d=await db.execute(sql`select cnpj, valor_ciclo from nk_assinatura where id=${r.json.assinaturaId}::uuid`);
+    assert.equal(d.rows[0].cnpj,documentoPf);
+    assert.equal(Number(d.rows[0].valor_ciclo),59.9);
+  });
   await caso("ponte de sessão: páginas do site abertas pelo app entram com o cookie do app (token só no corpo)", async () => {
     const getEntrarWeb = await fetch(`${base}/api/mobile/entrar-web`);
     assert.equal(getEntrarWeb.status, 405);
@@ -60,5 +84,5 @@ try {
   await caso("D1 carência após trial", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '1 day' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"carencia"); });
   await caso("D1 leitura após carência", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '4 days' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"leitura"); assert.equal(r.json.somenteLeitura,true); });
   await caso("D1 bloqueio após 30 dias de leitura", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '34 days' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"bloqueado"); assert.equal(r.json.bloqueada,true); });
-  console.log(`NKWAY E7+E8: ${pass}/28 aprovados.`);
-} finally { if (empresaId) await db.execute(sql`delete from nk_empresa where id=${empresaId}::uuid`); if (empresaSpId) await db.execute(sql`delete from nk_empresa where id=${empresaSpId}::uuid`); await pegarPool().end(); }
+  console.log(`NKWAY E7+E8: ${pass}/31 aprovados.`);
+} finally { if (empresaId) await db.execute(sql`delete from nk_empresa where id=${empresaId}::uuid`); if (empresaSpId) await db.execute(sql`delete from nk_empresa where id=${empresaSpId}::uuid`); if (empresaPfId) await db.execute(sql`delete from nk_empresa where id=${empresaPfId}::uuid`); await pegarPool().end(); }

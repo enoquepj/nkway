@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { assinaturaFaturas, assinaturas, empresas } from "@/db/schema";
-import { calcularPrecoAssinaturaComCatalogo, calcularProximoVencimento, detectarBandeiraCartao, planoPagoValido, validarCartaoLuhn, validarCnpjAssinatura, type CicloAssinatura, type FormaAssinatura } from "@/lib/assinatura";
+import { calcularPrecoAssinaturaComCatalogo, calcularProximoVencimento, detectarBandeiraCartao, planoPagoValido, validarCartaoLuhn, validarDocumentoAssinatura, type CicloAssinatura, type FormaAssinatura } from "@/lib/assinatura";
 import { hojeISO, mascaraDocumento, moeda, soDigitos, somaDias } from "@/lib/dominio";
 import { cancelarAssinaturaNoGateway, provisionarAssinaturaNoGateway } from "@/lib/asaas";
 import { obterPrecoAssinaturaVigente } from "@/server/assinaturaPrecos";
@@ -66,13 +66,16 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
     const forma: FormaAssinatura =
       formaBruta === "boleto" || formaBruta === "cartao" ? formaBruta : "pix";
 
-    const validacaoCnpj = validarCnpjAssinatura(texto(input.cnpj) || empresa.cnpj);
-    if (!validacaoCnpj.ok) return validacaoCnpj;
-    const cnpj14 = validacaoCnpj.cnpj14;
+    // Documento do faturamento: CPF (conta de pessoa física criada pelo app) ou CNPJ.
+    const validacaoDocumento = validarDocumentoAssinatura(texto(input.cnpj) || empresa.cnpj);
+    if (!validacaoDocumento.ok) return validacaoDocumento;
+    const documento = validacaoDocumento.documento;
+    const tipoPessoa = validacaoDocumento.tipoPessoa;
+    const rotuloDocumento = tipoPessoa === "F" ? "CPF" : "CNPJ";
 
     const razaoSocial = (texto(input.razaoSocial) || empresa.nome).slice(0, 140);
     if (razaoSocial.length < 3) {
-      return { ok: false, erro: "Informe a razão social vinculada ao CNPJ da assinatura." };
+      return { ok: false, erro: tipoPessoa === "F" ? "Informe o nome completo vinculado ao CPF da assinatura." : "Informe a razão social vinculada ao CNPJ da assinatura." };
     }
 
     const emailCobranca = (texto(input.emailCobranca) || empresa.email || usuario.email).toLowerCase();
@@ -144,7 +147,7 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
 
     const gw = await provisionarAssinaturaNoGateway({
       empresaId,
-      cnpj14,
+      documento,
       razaoSocial,
       emailCobranca,
       municipio: empresa.municipio || "PORTO VELHO",
@@ -184,7 +187,7 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
           .insert(assinaturas)
           .values({
             empresaId,
-            cnpj: cnpj14,
+            cnpj: documento,
             razaoSocial,
             emailCobranca,
             planoId,
@@ -211,7 +214,7 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
             empresaId,
             assinaturaId: assinaturaCriada.id,
             numero: numeroFatura,
-            cnpj: cnpj14,
+            cnpj: documento,
             planoId,
             ciclo,
             competencia: vencimentoFatura.slice(0, 7),
@@ -230,11 +233,13 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
           })
           .returning({ id: assinaturaFaturas.id });
 
-        // Atualiza CNPJ formatado da empresa caso tenha sido regularizado e ativa o plano se pago
+        // Atualiza o documento formatado da empresa caso tenha sido regularizado e ativa o plano se pago.
+        // O tipo de pessoa acompanha o documento do faturamento (regularizar com CNPJ muda de "F" para "J").
         await tx
           .update(empresas)
           .set({
-            cnpj: mascaraDocumento(cnpj14),
+            cnpj: mascaraDocumento(documento),
+            fiscal: sql`coalesce(${empresas.fiscal}, '{}'::jsonb) || jsonb_build_object('tipoPessoa', ${tipoPessoa}::text)`,
             ...(jaPaga ? { plano: planoId, assinaturaPagoEm: hoje, trialUntil: null } : {}),
           })
           .where(eq(empresas.id, empresaId));
@@ -263,9 +268,10 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
       acao: "assinatura.contratar",
       entidade: "assinatura",
       registroId: novaAssinatura.id,
-      resumo: `Assinatura ${preco.planoNome} (${ciclo} · ${moeda(preco.valorCiclo)}) iniciada via ${gw.gateway.toUpperCase()} para CNPJ ${mascaraDocumento(cnpj14)}`,
+      resumo: `Assinatura ${preco.planoNome} (${ciclo} · ${moeda(preco.valorCiclo)}) iniciada via ${gw.gateway.toUpperCase()} para ${rotuloDocumento} ${mascaraDocumento(documento)}`,
       alteracoes: {
-        cnpj: cnpj14,
+        cnpj: documento,
+        tipoPessoa,
         planoId,
         ciclo,
         formaPagamento: forma,
@@ -288,10 +294,10 @@ export async function contratarAssinaturaCore(contexto: ContextoContratacao, bru
       checkoutUrl: gw.checkoutUrl || undefined,
       statusFatura: gw.faturaStatus,
       aviso: jaPaga
-        ? `Assinatura ${preco.planoNome} ativada para o CNPJ ${mascaraDocumento(cnpj14)} (${cartaoBandeira} final ${cartaoUltimos4}).`
+        ? `Assinatura ${preco.planoNome} ativada para o ${rotuloDocumento} ${mascaraDocumento(documento)} (${cartaoBandeira} final ${cartaoUltimos4}).`
         : forma === "pix"
-          ? `Fatura PIX #${numeroFatura} gerada para o CNPJ ${mascaraDocumento(cnpj14)}. Pague o QR Code para ativar o plano ${preco.planoNome}.`
-          : `Boleto #${numeroFatura} registrado para o CNPJ ${mascaraDocumento(cnpj14)} com vencimento em ${vencimentoFatura.split("-").reverse().join("/")}.`,
+          ? `Fatura PIX #${numeroFatura} gerada para o ${rotuloDocumento} ${mascaraDocumento(documento)}. Pague o QR Code para ativar o plano ${preco.planoNome}.`
+          : `Boleto #${numeroFatura} registrado para o ${rotuloDocumento} ${mascaraDocumento(documento)} com vencimento em ${vencimentoFatura.split("-").reverse().join("/")}.`,
     };
   } catch (e) {
     return comoErro(e);

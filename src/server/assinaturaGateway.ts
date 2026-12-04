@@ -1,6 +1,6 @@
 /**
- * NKWAY — Adaptador Server-Side de Gateway de Assinatura (Recorrência por CNPJ).
- * Suporta Asaas API v3 (PIX/Boleto/Cartão B2B por CNPJ), Stripe Checkout e Sandbox Homologação.
+ * NKWAY — Adaptador Server-Side de Gateway de Assinatura (Recorrência por CPF ou CNPJ).
+ * Suporta Asaas API v3 (PIX/Boleto/Cartão por CPF ou CNPJ), Stripe Checkout e Sandbox Homologação.
  * Nenhum segredo, token, número completo de cartão ou CVV é exposto ou persistido.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -80,7 +80,7 @@ export type ResultadoCriacaoGateway = {
 
 async function criarNoAsaas(params: {
   empresaId: string;
-  cnpj14: string;
+  documento: string;
   razaoSocial: string;
   emailCobranca: string;
   planoId: string;
@@ -96,8 +96,8 @@ async function criarNoAsaas(params: {
     access_token: apiKey,
   };
 
-  // 1. Localiza ou cria cliente corporativo pelo CNPJ (14 dígitos)
-  const buscaRes = await fetch(`${base}/customers?cpfCnpj=${params.cnpj14}`, { headers });
+  // 1. Localiza ou cria o cliente pelo CPF (11 dígitos) ou CNPJ (14 dígitos) — campo cpfCnpj do Asaas
+  const buscaRes = await fetch(`${base}/customers?cpfCnpj=${params.documento}`, { headers });
   const buscaJson = (await buscaRes.json().catch(() => ({}))) as { data?: { id: string }[]; errors?: { description?: string }[] };
   if (!buscaRes.ok) {
     throw new Error(buscaJson.errors?.[0]?.description || `Asaas clientes HTTP ${buscaRes.status}`);
@@ -110,14 +110,14 @@ async function criarNoAsaas(params: {
       headers,
       body: JSON.stringify({
         name: params.razaoSocial,
-        cpfCnpj: params.cnpj14,
+        cpfCnpj: params.documento,
         email: params.emailCobranca || undefined,
         externalReference: params.empresaId,
       }),
     });
     const cliJson = (await cliRes.json().catch(() => ({}))) as { id?: string; errors?: { description?: string }[] };
     if (!cliRes.ok || !cliJson.id) {
-      throw new Error(cliJson.errors?.[0]?.description || `Falha ao cadastrar CNPJ no Asaas (HTTP ${cliRes.status})`);
+      throw new Error(cliJson.errors?.[0]?.description || `Falha ao cadastrar CPF/CNPJ no Asaas (HTTP ${cliRes.status})`);
     }
     customerId = cliJson.id;
   }
@@ -134,7 +134,7 @@ async function criarNoAsaas(params: {
       cycle,
       value: params.valor,
       nextDueDate: params.vencimentoIso,
-      description: `NKWAY ERP · Plano ${planoById(params.planoId).nome} (${params.ciclo}) · CNPJ ${params.cnpj14}`,
+      description: `NKWAY ERP · Plano ${planoById(params.planoId).nome} (${params.ciclo}) · CPF/CNPJ ${params.documento}`,
       externalReference: params.empresaId,
     }),
   });
@@ -183,7 +183,7 @@ async function criarNoAsaas(params: {
 
 async function criarNoStripe(params: {
   empresaId: string;
-  cnpj14: string;
+  documento: string;
   razaoSocial: string;
   emailCobranca: string;
   planoId: string;
@@ -199,7 +199,7 @@ async function criarNoStripe(params: {
   form.set("success_url", `${appUrl}/assinatura?checkout=sucesso`);
   form.set("cancel_url", `${appUrl}/assinatura?checkout=cancelado`);
   form.set("metadata[empresa_id]", params.empresaId);
-  form.set("metadata[cnpj]", params.cnpj14);
+  form.set("metadata[cnpj]", params.documento);
   form.set("metadata[plano_id]", params.planoId);
   form.set("metadata[ciclo]", params.ciclo);
   form.set("line_items[0][quantity]", "1");
@@ -208,7 +208,7 @@ async function criarNoStripe(params: {
   form.set("line_items[0][price_data][recurring][interval]", params.ciclo === "anual" ? "year" : "month");
   form.set(
     "line_items[0][price_data][product_data][name]",
-    `NKWAY ${planoById(params.planoId).nome} (${params.ciclo}) — CNPJ ${params.cnpj14}`,
+    `NKWAY ${planoById(params.planoId).nome} (${params.ciclo}) — CPF/CNPJ ${params.documento}`,
   );
 
   const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
@@ -247,7 +247,7 @@ async function criarNoStripe(params: {
 
 export async function provisionarAssinaturaNoGateway(params: {
   empresaId: string;
-  cnpj14: string;
+  documento: string;
   razaoSocial: string;
   emailCobranca: string;
   municipio: string;
@@ -269,8 +269,8 @@ export async function provisionarAssinaturaNoGateway(params: {
 
   // Modo Sandbox Homologação integrado (sem chaves externas configuradas)
   const carimbo = Date.now().toString(36).toUpperCase();
-  const customerId = `cus_nk_${params.cnpj14}`;
-  const subscriptionId = `sub_nk_${params.cnpj14.slice(0, 8)}_${carimbo}`;
+  const customerId = `cus_nk_${params.documento}`;
+  const subscriptionId = `sub_nk_${params.documento.slice(0, 8)}_${carimbo}`;
   const paymentId = `pay_nk_${params.numeroFatura}_${carimbo}`;
 
   if (params.forma === "cartao") {
@@ -291,7 +291,7 @@ export async function provisionarAssinaturaNoGateway(params: {
     const pixPayload = gerarPayloadPixEmv({
       valor: params.valor,
       cidade: params.municipio || "PORTO VELHO",
-      txid: `NK${params.numeroFatura}${params.cnpj14.slice(0, 8)}`,
+      txid: `NK${params.numeroFatura}${params.documento.slice(0, 8)}`,
     });
     return {
       gateway: "sandbox",
@@ -309,7 +309,7 @@ export async function provisionarAssinaturaNoGateway(params: {
   const linhaDigitavel = gerarLinhaDigitavelBoleto({
     valor: params.valor,
     vencimentoIso: params.vencimentoIso,
-    nossoNumero: params.numeroFatura * 1000 + Number(params.cnpj14.slice(-3)),
+    nossoNumero: params.numeroFatura * 1000 + Number(params.documento.slice(-3)),
   });
 
   return {
@@ -472,13 +472,13 @@ export async function processarEventoWebhookAssinatura(
   }
 
   if (!assinatura && ev.cnpj) {
-    const cnpj14 = soDigitos(ev.cnpj);
-    if (cnpj14.length === 14) {
+    const documento = soDigitos(ev.cnpj);
+    if (documento.length === 14 || documento.length === 11) {
       assinatura = (
         await db
           .select()
           .from(assinaturas)
-          .where(eq(assinaturas.cnpj, cnpj14))
+          .where(eq(assinaturas.cnpj, documento))
           .orderBy(desc(assinaturas.createdAt))
           .limit(1)
       )[0];
@@ -557,7 +557,7 @@ export async function processarEventoWebhookAssinatura(
       acao: "assinatura.pagamento_confirmado",
       entidade: "assinatura",
       registroId: assinatura.id,
-      resumo: `Pagamento confirmado (${planoById(assinatura.planoId).nome} · ${assinatura.ciclo}) para CNPJ ${assinatura.cnpj}`,
+      resumo: `Pagamento confirmado (${planoById(assinatura.planoId).nome} · ${assinatura.ciclo}) para CPF/CNPJ ${assinatura.cnpj}`,
       alteracoes: {
         faturaId: fatura?.id ?? null,
         planoId: assinatura.planoId,
@@ -589,7 +589,7 @@ export async function processarEventoWebhookAssinatura(
       acao: "assinatura.fatura_vencida",
       entidade: "assinatura",
       registroId: assinatura.id,
-      resumo: `Fatura em atraso identificada para CNPJ ${assinatura.cnpj} (${planoById(assinatura.planoId).nome})`,
+      resumo: `Fatura em atraso identificada para CPF/CNPJ ${assinatura.cnpj} (${planoById(assinatura.planoId).nome})`,
       alteracoes: { faturaId: fatura?.id ?? null, status: "inadimplente" },
     });
 

@@ -1,3 +1,15 @@
+## Pessoa física no cadastro pelo app (CPF) — 2026-12-04
+
+**Base publicada e conferida antes de mexer:** site `96aa6d5` ("ultimas-alterações": UF SP + `POST /api/mobile/entrar-web`); app `772ee5c` ("ajuste_app", 10 arquivos do pacote de ajustes). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `96aa6d5`.
+
+**Feito no site (pacote `downloads/pessoa-fisica/`, base `96aa6d5`, 14 arquivos):** o cadastro pelo app aceita CPF (11 dígitos com DV) ou CNPJ (14); o campo continua sendo `cnpj` (o app manda os dígitos do CPF nele) e também aceita `cpf`/`documento`. `nk_empresa.fiscal.tipoPessoa` guarda "F" ou "J" e o JSONB `fiscal` não sai no contrato. A assinatura cobra no CPF ou no CNPJ (`validarDocumentoAssinatura`; o Asaas recebe `cpfCnpj`); `nk_assinatura.cnpj` e `nk_assinatura_fatura.cnpj` guardam o documento; contratar com um CNPJ regulariza a conta para "J"; o webhook aceita 11 ou 14 dígitos. O emissor fiscal continua exigindo CNPJ válido: conta de pessoa física não emite NF-e/NFC-e. O cadastro do site (web) continua só CNPJ.
+
+**Arquivos:** `src/lib/validacao.ts`, `src/server/mobileCadastro.ts`, `src/lib/assinatura.ts`, `src/server/assinaturaContratacao.ts`, `src/server/assinaturaGateway.ts`, `src/server/diagnostico.ts`, `scripts/testar-e7-e8.mjs` (31 verificações, inclui CPF), `scripts/testar-pessoa-fisica.mjs` (novo, 14 verificações), `scripts/smoke.sh` (passa a rodar a suíte de pessoa física) e os documentos.
+
+**Validação no sandbox (base `96aa6d5`):** typegen, tsc, build, `build_and_start`, smoke 67/67, E7+E8 31/31, pessoa física 14/14, ações 172 chamadas/0 erro 500. Sem migração, schema, dependência, `package.json` ou segredo.
+
+**Depois:** app (campo "CPF ou CNPJ" e validação em `src/contrato.ts`, pacote próprio, depois deste publicado); Pix estático na venda (site, depois app); os 6 pontos pendentes. O `nkway-app` deve voltar a privado; Asaas em produção antes de vender.
+
 ## Publicação E7/E8 conferida + correção da UF SP (2026-12-02)
 
 **Publicado e conferido:** `main` e produção = `d68a89484f91ecec7b5f7a77be712bde63fe24f8` (`ETAPA_E7_ASSINATURA`), health `{"ok":true}`. Em produção, só leitura: `POST /api/mobile/cadastro` com `{}` → 400 em JSON; `/api/mobile/assinatura` sem token → 401; `/tecnica` → 200; `/api/tecnica/precos` sem sessão → 401; `/api/versao` mostra o preço vigente do plano `app` (R$ 59,90), sinal de que a migração aditiva do boot rodou. O mesmo commit passou no sandbox: typegen, tsc, build, `build_and_start`, smoke 65/65, ações 172/0 e suíte E7+E8 26/26. Conferido também que conta criada pelo app (senha scrypt, plano `app`) entra pelo login do site e abre as telas do ERP sem erro.
