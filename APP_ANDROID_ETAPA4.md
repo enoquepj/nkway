@@ -82,6 +82,7 @@ Variável do app: `EXPO_PUBLIC_API_BASE` (URL pública, **não é segredo**). Ne
 | POST | `/api/mobile/caixa/movimentar` | `caixa.movimentar` | `{ tipo: "suprimento"\|"sangria", valor: "1.500,50", forma?, motivo, sessaoId?, idFila? }`. |
 | POST | `/api/mobile/caixa/fechar` | `caixa.fechar` | `{ valoresInformados: { dinheiro: "1.601,00", ... }, justificativa?, gerenteEmail?, gerenteSenha?, sessaoId?, idFila? }` → `{ diverge, pendenteHomologacao }` — **nunca** esperados. |
 | POST | `/api/mobile/caixa/homologar` | `caixa.homologar` | `{ quebraId, senha }` — PIN do próprio usuário do token. |
+| POST | `/api/mobile/entrar-web` | token no corpo do formulário | **Ponte de sessão para as páginas do site abertas na WebView do app** (o app continua em modo anônimo). Formulário `{ token, para: "/produtos" }` → **303** para a página com o cookie httpOnly do login do site; **401** token ausente/inválido; **400** página fora da lista (`/`, `/produtos`, `/clientes`, `/pdv`, `/caixa`, `/estoque`, `/financeiro`, `/relatorios`, `/config`, `/usuarios`); **405** em GET. O token nunca vai na URL. |
 
 **Erros:** 401 (token expirado → login), 403 (permissão ou bloqueio total/somente leitura), 400 (regra de negócio, com `erro` em português), 500 genérico. Todas as respostas são `no-store`. O tenant vem **sempre** do token, nunca da URL.
 

@@ -108,14 +108,14 @@ export const UFS: Record<string, string> = {
   DF: "Distrito Federal", ES: "Espírito Santo", GO: "Goiás", MA: "Maranhão", MG: "Minas Gerais",
   MS: "Mato Grosso do Sul", MT: "Mato Grosso", PA: "Pará", PB: "Paraíba", PE: "Pernambuco",
   PI: "Piauí", PR: "Paraná", RJ: "Rio de Janeiro", RN: "Rio Grande do Norte", RO: "Rondônia",
-  RR: "Roraima", RS: "Rio Grande do Sul", SC: "Santa Catarina", SE: "Sergipe", TO: "Tocantins",
+  RR: "Roraima", RS: "Rio Grande do Sul", SC: "Santa Catarina", SE: "Sergipe", SP: "São Paulo", TO: "Tocantins",
 };
 
 /** código UF numérico usado na chave de acesso */
 export const UF_NUMERO: Record<string, string> = {
   AC: "12", AL: "27", AM: "13", AP: "16", BA: "29", CE: "23", DF: "53", ES: "32", GO: "52",
   MA: "21", MG: "31", MS: "50", MT: "51", PA: "15", PB: "25", PE: "26", PI: "22", PR: "41",
-  RJ: "33", RN: "24", RO: "11", RR: "14", RS: "43", SC: "42", SE: "28", TO: "17",
+  RJ: "33", RN: "24", RO: "11", RR: "14", RS: "43", SC: "42", SE: "28", SP: "35", TO: "17",
 };
 
 export const MODELO_NUMERO: Record<string, string> = { "NF-e": "55", "NFC-e": "65", SAT: "59" };

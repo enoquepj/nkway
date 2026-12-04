@@ -7,7 +7,7 @@ import { db, pegarPool } from "../src/db/index.ts";
 const base = process.env.BASE_URL || process.argv[2] || "http://127.0.0.1:3000";
 const url = new URL(base);
 if (!["127.0.0.1", "localhost"].includes(url.hostname) && process.env.NKWAY_PERMITIR_SUITE_REMOTA !== "1") throw new Error("Suíte com escrita permitida somente em localhost; use NKWAY_PERMITIR_SUITE_REMOTA=1 explicitamente.");
-let empresaId = ""; let token = ""; let precoId = ""; let assinaturaId = ""; let pass = 0;
+let empresaId = ""; let empresaSpId = ""; let token = ""; let precoId = ""; let assinaturaId = ""; let pass = 0;
 const email = `e7-${randomUUID().slice(0, 8)}@teste.nkway.invalid`;
 const senha = "TesteE7!123";
 function cnpj(base) { const b = base.padEnd(12, "0").slice(0, 12); const dv = v => { let p=v.length-7,s=0; for(const n of v){s+=Number(n)*p--;if(p<2)p=9;}const r=s%11;return r<2?0:11-r; }; const d=dv(b); return `${b}${d}${dv(`${b}${d}`)}`; }
@@ -29,6 +29,25 @@ try {
   await caso("login scrypt funciona", async () => { const r=await req("/api/mobile/entrar",{email,senha}); assert.equal(r.status,200); assert.ok(r.json.token); });
   await caso("e-mail duplicado é 400", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Outra Loja",nome:"Teste",email,senha,cnpj:cnpj(String(Date.now()-1).slice(-12))})).status,400));
   await caso("CNPJ duplicado é 400", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Outra Loja",nome:"Teste",email:`outro-${email}`,senha,cnpj:documento})).status,400));
+  await caso("cadastro aceita empresa de São Paulo (27 UFs)", async () => { const r=await req("/api/mobile/cadastro",{empresa:"Loja SP Teste",nome:"Teste SP",email:`sp-${email}`,senha,cnpj:cnpj(String(Date.now()+777).slice(-12)),telefone:"11999991234",uf:"SP"}); assert.equal(r.status,201,JSON.stringify(r.json)); empresaSpId=r.json.empresa.id; assert.equal(r.json.empresa.uf,"SP"); const invalida=await req("/api/mobile/cadastro",{empresa:"Loja UF Errada",nome:"Teste",email:`xx-${email}`,senha,cnpj:cnpj(String(Date.now()+999).slice(-12)),telefone:"11999991234",uf:"XX"}); assert.equal(invalida.status,400); assert.equal(invalida.json.campo,"uf"); });
+  await caso("ponte de sessão: páginas do site abertas pelo app entram com o cookie do app (token só no corpo)", async () => {
+    const getEntrarWeb = await fetch(`${base}/api/mobile/entrar-web`);
+    assert.equal(getEntrarWeb.status, 405);
+    const formulario = new FormData(); formulario.set("token", token); formulario.set("para", "/produtos");
+    const r = await fetch(`${base}/api/mobile/entrar-web`, { method: "POST", body: formulario, redirect: "manual" });
+    assert.equal(r.status, 303, JSON.stringify(await r.json().catch(() => ({}))));
+    assert.equal(r.headers.get("location"), "/produtos");
+    const cookie = (r.headers.get("set-cookie") ?? "").split(";")[0];
+    assert.match(cookie, /nkway\.sessao=/);
+    const pagina = await fetch(`${base}/produtos`, { headers: { cookie }, redirect: "manual" });
+    assert.equal(pagina.status, 200, "a página abre logada, sem pedir login de novo");
+    const semToken = new FormData(); semToken.set("para", "/produtos");
+    assert.equal((await fetch(`${base}/api/mobile/entrar-web`, { method: "POST", body: semToken, redirect: "manual" })).status, 401);
+    const tokenErrado = new FormData(); tokenErrado.set("token", "token.mentira"); tokenErrado.set("para", "/produtos");
+    assert.equal((await fetch(`${base}/api/mobile/entrar-web`, { method: "POST", body: tokenErrado, redirect: "manual" })).status, 401);
+    const foraDaLista = new FormData(); foraDaLista.set("token", token); foraDaLista.set("para", "/api/tecnica/precos");
+    assert.equal((await fetch(`${base}/api/mobile/entrar-web`, { method: "POST", body: foraDaLista, redirect: "manual" })).status, 400);
+  });
   await caso("assinatura mobile sem bearer é 401", async () => assert.equal((await req("/api/mobile/assinatura")).status,401));
   await caso("assinatura mobile expõe plano Android", async () => { const r=await req("/api/mobile/assinatura",undefined,token); assert.equal(r.status,200); assert.equal(r.json.plano.id,"app"); assert.equal(r.json.plano.valor,59.9); });
   await caso("contratação PIX grava preço travado", async () => { const r=await req("/api/mobile/assinatura",{planoId:"app",formaPagamento:"pix",precoId},token); assert.equal(r.status,200); assert.equal(r.json.valor,59.9); assinaturaId=r.json.assinaturaId; const repetida=await req("/api/mobile/assinatura",{planoId:"app",formaPagamento:"pix",precoId},token); assert.equal(repetida.json.assinaturaId,assinaturaId); assert.equal(repetida.json.duplicada,true); const d=await db.execute(sql`select valor_ciclo, preco_id, origem_valor from nk_assinatura where id=${assinaturaId}::uuid`); assert.equal(Number(d.rows[0].valor_ciclo),59.9); assert.equal(d.rows[0].preco_id,precoId); assert.equal(d.rows[0].origem_valor,"catalogo"); });
@@ -41,5 +60,5 @@ try {
   await caso("D1 carência após trial", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '1 day' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"carencia"); });
   await caso("D1 leitura após carência", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '4 days' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"leitura"); assert.equal(r.json.somenteLeitura,true); });
   await caso("D1 bloqueio após 30 dias de leitura", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '34 days' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"bloqueado"); assert.equal(r.json.bloqueada,true); });
-  console.log(`NKWAY E7+E8: ${pass}/26 aprovados.`);
-} finally { if (empresaId) await db.execute(sql`delete from nk_empresa where id=${empresaId}::uuid`); await pegarPool().end(); }
+  console.log(`NKWAY E7+E8: ${pass}/28 aprovados.`);
+} finally { if (empresaId) await db.execute(sql`delete from nk_empresa where id=${empresaId}::uuid`); if (empresaSpId) await db.execute(sql`delete from nk_empresa where id=${empresaSpId}::uuid`); await pegarPool().end(); }

@@ -25,7 +25,7 @@
 - `build_and_start`
 - `bash scripts/smoke.sh --sem-build`
 - `bash scripts/acoes.sh`
-- `bash scripts/verificar-e8.sh http://127.0.0.1:3000 --suite` (26 verificações; cria e limpa conta de teste).
+- `bash scripts/verificar-e8.sh http://127.0.0.1:3000 --suite` (28 verificações; cria e limpa contas de teste).
 
 A suíte com escrita só aceita localhost por padrão. Para um ambiente remoto, defina explicitamente `NKWAY_PERMITIR_SUITE_REMOTA=1` e use somente um ambiente de homologação. Não rode a suíte contra dados reais.
 

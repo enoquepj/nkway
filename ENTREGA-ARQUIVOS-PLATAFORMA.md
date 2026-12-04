@@ -16,6 +16,8 @@ Procedimento confirmado em 2026-12-01 durante a entrega da Etapa 1 NKWAY.
 - Não coloque pacotes em `public/`: isso publicaria os arquivos como assets estáticos. A rota `/api/download/etapa-1` deve ser somente de preview e ser desligada em Vercel production.
 - Arquivos `.ts` na pasta `downloads/` são incluídos por `**/*.ts` no typecheck deste sandbox. `downloads/**/*.ts` pode ser excluído do `tsconfig.json` **do sandbox apenas**; nunca copiar essa alteração ao ERP real.
 - Nunca compartilhar a exportação completa sem verificar/remover `.env*`, tokens e credenciais.
+- **Gravar cada arquivo de `downloads/` pela ferramenta de arquivos da plataforma (criar/editar arquivo), não por cópia via comando (`cp`, `tar`, script).** Em 2026-12-02 um pacote copiado por comando existia no sandbox e a usuária não encontrou os arquivos no Download; só o arquivo gravado pela ferramenta apareceu. A causa dentro do exportador não foi comprovada; a regra vale como precaução obrigatória. Para arquivo grande já existente: copiar, marcar a primeira linha por comando, desfazer a marca pela ferramenta e conferir com `cmp`/SHA-256 que o conteúdo ficou idêntico ao validado.
+- **Conferir a base antes de entregar e antes de aplicar:** todo pacote declara o commit em que foi feito. Se `/api/versao` mostrar outro commit, o pacote está desatualizado e deve ser refeito sobre o `main` atual — nunca aplicado por cima.
 
 ## Aplicador atual (Windows)
 
