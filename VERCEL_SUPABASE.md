@@ -1,3 +1,15 @@
+## Ponto 2 dos pendentes — totais da Home do app (2026-12-04)
+
+**Bases publicadas e conferidas:** site `f3421ec` ("credito_debito"); app `0ac98ad` ("credito_debito").
+
+**Feito no site (pacote `downloads/resumo-home/`, base `f3421ec`, 9 arquivos):** nova rota `GET /api/mobile/resumo` com os totais de vendas faturadas da loja (hoje, mês, ticket médio) e a situação do caixa do operador, sem valor esperado. Dia e mês no fuso America/Sao_Paulo; 401 sem token, 403 para empresa bloqueada. Suíte `scripts/testar-mobile-resumo.mjs` (5 cenários) no smoke.
+
+**Sem mudança de infraestrutura:** nada em Vercel, Supabase, `DATABASE_URL`, variáveis de ambiente, schema ou migração. A rota é somente leitura e usa o índice `nk_venda_data_idx` que já existe.
+
+**Validação no sandbox (base `f3421ec`):** typegen, tsc, build, `build_and_start`, smoke 68/68, E7+E8 32/32, pessoa física 14/14, resumo 5/5, venda mobile 13/13, ações 172 chamadas/0 erro 500.
+
+**Depois:** app (Home com os totais). Em seguida: os 4 pontos restantes e o aceite no celular. O `nkway-app` deve voltar a privado.
+
 ## Ponto 1 dos pendentes — crédito ou débito na cobrança (2026-12-04)
 
 **Bases publicadas e conferidas:** site `ff62e61` ("Pix_estatico"); app `443b83e` ("pix_estatico_app").

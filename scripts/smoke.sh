@@ -279,6 +279,12 @@ else
   marca $MOVENDA "venda mobile: mesmo núcleo do web, idFila, troco, crédito/débito, fiscal sem SEFAZ, permissões (13 cenários)"
   if [[ $MOVENDA -ne 0 ]]; then tail -40 /tmp/nk-mobile-vendas.log; fi
 
+  echo "→ API mobile: resumo da loja para a Home (hoje, mês, ticket médio, sem valor esperado)"
+  PORTA="$PORTA" node scripts/testar-mobile-resumo.mjs --http > /tmp/nk-mobile-resumo.log 2>&1
+  MOBRESUMO=$?
+  marca $MOBRESUMO "resumo mobile: totais da loja, ticket médio, isolamento e caixa sem valor esperado (5 cenários)"
+  if [[ $MOBRESUMO -ne 0 ]]; then tail -40 /tmp/nk-mobile-resumo.log; fi
+
   echo "→ API mobile Etapa 3 (caixa: abrir, suprimento/sangria, fechamento cego e homologação)"
   PORTA="$PORTA" node scripts/testar-mobile-caixa.mjs --http > /tmp/nk-mobile-caixa.log 2>&1
   MOBCX=$?

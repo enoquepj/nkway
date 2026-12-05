@@ -1,3 +1,13 @@
+## Ponto 2 dos pendentes — totais da Home do app (2026-12-04)
+
+**Bases publicadas e conferidas:** site `f3421ec` ("credito_debito"); app `0ac98ad` ("credito_debito"). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `f3421ec`.
+
+**Feito no site (pacote `downloads/resumo-home/`, base `f3421ec`, 9 arquivos):** nova rota `GET /api/mobile/resumo` (`src/server/mobileResumo.ts` + `src/app/api/mobile/resumo/route.ts`): totais de vendas FATURADAS da empresa do token — `hoje { vendas, total }`, `mes { vendas, total }`, `ticketMedio` do mês e a situação do caixa do operador (`caixa { aberto, numero, terminal, operador }`), nunca o valor esperado (o fechamento continua cego). Dia e mês no fuso America/Sao_Paulo; DAV em aberto, cancelada e mês anterior ficam de fora; 401 sem token e 403 para empresa bloqueada. Suíte nova `scripts/testar-mobile-resumo.mjs` (5 cenários) entrou no smoke.
+
+**Validação no sandbox (base `f3421ec`):** typegen, tsc, build, `build_and_start`, smoke 68/68, E7+E8 32/32, pessoa física 14/14, resumo 5/5, venda mobile 13/13, ações 172 chamadas/0 erro 500. Sem migração, schema, dependência, `package.json` ou segredo.
+
+**Depois:** app — a Home mostra "Vendas da loja: hoje, mês, ticket médio" com o que a rota devolver (pacote próprio, base `0ac98ad`). Em seguida: os 4 pontos restantes (catálogo inicial, protótipo Next do app, Etapa 6 abandonada, `NKWAY_TECH_TOKEN`) e o aceite no celular.
+
 ## Ponto 1 dos pendentes — crédito ou débito na cobrança (2026-12-04)
 
 **Bases publicadas e conferidas:** site `ff62e61` ("Pix_estatico"); app `443b83e` ("pix_estatico_app"). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `ff62e61`.
