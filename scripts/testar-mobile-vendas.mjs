@@ -106,6 +106,17 @@ if (!servidorNoAr) {
       const r2 = await post(tokAdm, { tipo: "sem_nota", itens: [item("P3", 1, 43.5)], pagamentos: [{ forma: "pix", valor: 50 }] });
       assert.equal(r2.status, 400); assert.match(r2.json.erro, /troco permitido apenas em dinheiro/i);
     });
+    await caso("cartão: crédito e débito são formas distintas (debito gravado na venda e na parcela)", async () => {
+      const deb = await post(tokAdm, { tipo: "sem_nota", itens: [item("P1", 1, 10)], pagamentos: [{ forma: "debito", valor: 10 }], idFila: `app-${randomUUID()}` });
+      assert.equal(deb.status, 200, JSON.stringify(deb.json)); assert.equal(deb.json.ok, true); assert.equal(deb.json.troco, 0);
+      const vd = await q1("select forma_pagamento, pagamentos from nk_venda where id=$1", [deb.json.id]);
+      assert.equal(vd.forma_pagamento, "debito");
+      assert.equal(vd.pagamentos[0].forma, "debito");
+      const cred = await post(tokAdm, { tipo: "sem_nota", itens: [item("P1", 1, 10)], pagamentos: [{ forma: "credito", valor: 10 }], idFila: `app-${randomUUID()}` });
+      assert.equal(cred.status, 200, JSON.stringify(cred.json));
+      const vc = await q1("select forma_pagamento from nk_venda where id=$1", [cred.json.id]);
+      assert.equal(vc.forma_pagamento, "credito");
+    });
     await caso("fiscal sem SEFAZ live → pendente_transmissao, chave/protocolo null (nunca inventa)", async () => {
       const { status, json } = await post(tokAdm, { tipo: "fiscal", modelo: "NFC-e", itens: [item("P1", 1, 10)], pagamentos: [{ forma: "dinheiro", valor: 10 }] });
       assert.equal(status, 200); assert.equal(json.ok, true);

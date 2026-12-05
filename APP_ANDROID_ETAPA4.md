@@ -84,7 +84,7 @@ Variável do app: `EXPO_PUBLIC_API_BASE` (URL pública, **não é segredo**). Ne
 | POST | `/api/mobile/entrar` | — | `{ email, senha }` → `{ token, tokenType: "Bearer", expiresIn: 43200, usuario, empresa }`. Token HMAC 12 h. |
 | GET | `/api/mobile/sessao` | — | usuário, empresa, `permissoes[]`, `bloqueada`, `somenteLeitura`. |
 | GET | `/api/mobile/sync?cursor=&full=1` | — | produtos com delta por `atualizado_em`, clientes completos, config do cupom sanitizada (inclui `pixEstatico`: o "Pix copia e cola" da empresa, já conferido pelo site; vazio = sem código), `cursor`. |
-| POST | `/api/mobile/vendas` | `dav.criar` ou `pdv.vender` | `{ tipo, itens[], pagamentos[], clienteId?, desconto?, frete?, idFila? }` → mesmo `ResultadoVenda` do web; reenvio → `duplicada:true`. |
+| POST | `/api/mobile/vendas` | `dav.criar` ou `pdv.vender` | `{ tipo, itens[], pagamentos[], clienteId?, desconto?, frete?, idFila? }` → mesmo `ResultadoVenda` do web; reenvio → `duplicada:true`. Formas aceitas em `pagamentos[].forma`: `dinheiro`, `pix`, `credito`, `debito`, `boleto`, `prazo` — o app pergunta **crédito ou débito** na hora de cobrar e envia `credito` ou `debito`. |
 | GET | `/api/mobile/caixa/estado` | leitura | `sessao` (sem esperados), `operadores` ativos, `formas`, `limiteDinheiroGaveta`, `quebrasPendentes` (só `caixa.homologar`). |
 | POST | `/api/mobile/caixa/abrir` | `caixa.abrir` | `{ saldoInicial?, terminal?, operadorNome?, observacao?, idFila? }` → `{ id, numero, aviso }`. |
 | POST | `/api/mobile/caixa/movimentar` | `caixa.movimentar` | `{ tipo: "suprimento"\|"sangria", valor: "1.500,50", forma?, motivo, sessaoId?, idFila? }`. |

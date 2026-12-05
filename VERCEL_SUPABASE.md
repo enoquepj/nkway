@@ -1,3 +1,15 @@
+## Ponto 1 dos pendentes — crédito ou débito na cobrança (2026-12-04)
+
+**Bases publicadas e conferidas:** site `ff62e61` ("Pix_estatico"); app `443b83e` ("pix_estatico_app").
+
+**Feito no site (pacote `downloads/credito-debito/`, base `ff62e61`, 7 arquivos):** a forma `debito` já era aceita (lista de formas, motor de caixa e estado do caixa); o pacote prova isso no caminho mobile (`scripts/testar-mobile-vendas.mjs`, 13 cenários) e documenta no contrato que o app pergunta crédito ou débito.
+
+**Sem mudança de infraestrutura:** nada em Vercel, Supabase, `DATABASE_URL`, variáveis de ambiente, schema ou migração.
+
+**Validação no sandbox (base `ff62e61`):** typegen, tsc, build, `build_and_start`, smoke 67/67, E7+E8 32/32, pessoa física 14/14, venda mobile 13/13, ações 172 chamadas/0 erro 500.
+
+**Depois:** app (perguntar crédito ou débito na tela Cobrar). Em seguida: aceite no celular e os outros 5 pontos pendentes. O `nkway-app` deve voltar a privado.
+
 ## Pix estático na venda — site (2026-12-04)
 
 **Bases publicadas e conferidas:** site `c5fee31` ("pessoa_fisica"); app `53b776a` ("pessoafisica_imple"). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `c5fee31`.

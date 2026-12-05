@@ -276,7 +276,7 @@ else
   echo "→ API mobile Etapa 2 (venda DAV/sem nota/fiscal pelo núcleo do PDV, idempotência idFila)"
   PORTA="$PORTA" node scripts/testar-mobile-vendas.mjs --http > /tmp/nk-mobile-vendas.log 2>&1
   MOVENDA=$?
-  marca $MOVENDA "venda mobile: mesmo núcleo do web, idFila, troco, fiscal sem SEFAZ, permissões (12 cenários)"
+  marca $MOVENDA "venda mobile: mesmo núcleo do web, idFila, troco, crédito/débito, fiscal sem SEFAZ, permissões (13 cenários)"
   if [[ $MOVENDA -ne 0 ]]; then tail -40 /tmp/nk-mobile-vendas.log; fi
 
   echo "→ API mobile Etapa 3 (caixa: abrir, suprimento/sangria, fechamento cego e homologação)"
