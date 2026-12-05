@@ -57,6 +57,34 @@ await caso("sanitizar: booleanos aceitam 1/0 e sim/não; resto volta ao padrão"
   assert.equal(s.confissaoDivida, true); assert.equal(s.impressaoAutomatica, false);
 });
 
+await caso("sanitizar: pixEstatico só aceita Pix copia e cola válido (CRC confere); o resto vira vazio", () => {
+  const ass = carregar("src/lib/assinatura.ts");
+  const payload = ass.gerarPayloadPixEmv({ valor: 10, txid: "PDVTESTE" });
+  assert.equal(ass.validarPayloadPixEmv(payload), true);
+  assert.equal(cfg.PDV_IMPRESSAO_PADRAO.pixEstatico, "");
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: payload }).pixEstatico, payload);
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: `  ${payload}\n` }).pixEstatico, payload, "espaços das pontas e quebras são removidos");
+  const comEspacoNoMeio = `${payload.slice(0, 20)} ${payload.slice(20)}`;
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: comEspacoNoMeio }).pixEstatico, "", "espaço a mais no meio do código quebra o CRC e é recusado");
+  const comQuebra = `${payload.slice(0, 30)}\n${payload.slice(30)}`;
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: comQuebra }).pixEstatico, payload, "quebra de linha do app do banco é removida");
+  const crcErrado = `${payload.slice(0, -4)}${payload.slice(-4) === "0000" ? "1111" : "0000"}`;
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: crcErrado }).pixEstatico, "", "CRC diferente do conferido = descartado");
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: "000201lixo" }).pixEstatico, "");
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: 123 }).pixEstatico, "");
+  assert.equal(cfg.sanitizarConfigPdvImpressao({ pixEstatico: "x".repeat(1200) }).pixEstatico, "");
+});
+await caso("validarPixEstaticoInformado: vazio passa; inválido é recusado com mensagem; válido sai limpo", () => {
+  const ass = carregar("src/lib/assinatura.ts");
+  const payload = ass.gerarPayloadPixEmv({ valor: 10, txid: "PDVTESTE" });
+  assert.deepEqual(cfg.validarPixEstaticoInformado(""), { ok: true, valor: "" });
+  assert.deepEqual(cfg.validarPixEstaticoInformado(undefined), { ok: true, valor: "" });
+  const ruim = cfg.validarPixEstaticoInformado("000201abc");
+  assert.equal(ruim.ok, false);
+  assert.match(ruim.erro, /Pix copia e cola inválido/);
+  assert.deepEqual(cfg.validarPixEstaticoInformado(`  ${payload}  `), { ok: true, valor: payload });
+});
+
 /* ---------------- vias, logo, confissão ---------------- */
 await caso("vias: 1 = sem rótulo; 2–3 = Via X de N com destino", () => {
   assert.deepEqual(cfg.rotulosViasPdv(1), [""]);
@@ -207,6 +235,23 @@ try {
     sessao = { empresaId: emp, empresa, usuario: { id: adm, nome: "Admin PDV", papel: "administrador" } };
     const ainda = await dados.obterConfigPdv(emp);
     assert.equal(ainda.nroVias, 2);
+  });
+  await caso("salvar: Pix copia e cola inválido é recusado e não altera o que estava salvo", async () => {
+    const antes = await dados.obterConfigPdv(emp);
+    const r = await acoes.salvarConfigPdv({ nroVias: 1, pixEstatico: "000201lixo" });
+    assert.equal(r.ok, false);
+    assert.match(r.erro, /Pix copia e cola inválido/);
+    const depois = await dados.obterConfigPdv(emp);
+    assert.equal(depois.pixEstatico, antes.pixEstatico);
+    assert.equal(depois.nroVias, antes.nroVias);
+  });
+  await caso("salvar: Pix copia e cola válido é gravado e volta na leitura", async () => {
+    const ass = carregar("src/lib/assinatura.ts");
+    const payload = ass.gerarPayloadPixEmv({ valor: 10, txid: "PDVTESTE" });
+    const r = await acoes.salvarConfigPdv({ pixEstatico: payload });
+    assert.equal(r.ok, true);
+    const depois = await dados.obterConfigPdv(emp);
+    assert.equal(depois.pixEstatico, payload);
   });
 } finally {
   try { await db.delete(s.empresas).where(eq(s.empresas.id, emp)); } finally { await pool.end(); }

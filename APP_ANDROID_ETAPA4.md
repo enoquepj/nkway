@@ -1,3 +1,7 @@
+## Pix estático na venda (2026-12-04)
+
+A empresa cola o "Pix copia e cola" em Configurações → PDV e impressão. O site confere o código (`validarPayloadPixEmv`, CRC-16 do BR Code) e só guarda o que é válido; o sync entrega o valor em `config.pixEstatico` (vazio = sem código). O app mostra o código na tela Cobrar → Pix (texto grande + Compartilhar), sem montar QR nem recalcular nada.
+
 ## E7 — pessoa física no cadastro (2026-12-04)
 
 `POST /api/mobile/cadastro` aceita **CPF (11 dígitos com DV) ou CNPJ (14 dígitos com DV)**; o campo continua sendo `cnpj` (o app envia nele os dígitos do CPF) e também aceita `cpf`/`documento`. O tipo de pessoa fica em `nk_empresa.fiscal.tipoPessoa` ("F" ou "J") e não sai no contrato. `POST /api/mobile/assinatura` cobra no CPF ou no CNPJ (campo `cpfCnpj` do Asaas); contratar com um CNPJ regulariza a conta para "J". Conta de pessoa física não emite NF-e/NFC-e: o emissor exige CNPJ válido e recusa com rejeição da SEFAZ. O cadastro do site (web) continua só CNPJ.
@@ -79,7 +83,7 @@ Variável do app: `EXPO_PUBLIC_API_BASE` (URL pública, **não é segredo**). Ne
 |---|---|---|---|
 | POST | `/api/mobile/entrar` | — | `{ email, senha }` → `{ token, tokenType: "Bearer", expiresIn: 43200, usuario, empresa }`. Token HMAC 12 h. |
 | GET | `/api/mobile/sessao` | — | usuário, empresa, `permissoes[]`, `bloqueada`, `somenteLeitura`. |
-| GET | `/api/mobile/sync?cursor=&full=1` | — | produtos com delta por `atualizado_em`, clientes completos, config do cupom sanitizada, `cursor`. |
+| GET | `/api/mobile/sync?cursor=&full=1` | — | produtos com delta por `atualizado_em`, clientes completos, config do cupom sanitizada (inclui `pixEstatico`: o "Pix copia e cola" da empresa, já conferido pelo site; vazio = sem código), `cursor`. |
 | POST | `/api/mobile/vendas` | `dav.criar` ou `pdv.vender` | `{ tipo, itens[], pagamentos[], clienteId?, desconto?, frete?, idFila? }` → mesmo `ResultadoVenda` do web; reenvio → `duplicada:true`. |
 | GET | `/api/mobile/caixa/estado` | leitura | `sessao` (sem esperados), `operadores` ativos, `formas`, `limiteDinheiroGaveta`, `quebrasPendentes` (só `caixa.homologar`). |
 | POST | `/api/mobile/caixa/abrir` | `caixa.abrir` | `{ saldoInicial?, terminal?, operadorNome?, observacao?, idFila? }` → `{ id, numero, aviso }`. |

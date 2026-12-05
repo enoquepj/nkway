@@ -6,6 +6,8 @@
  * Módulo puro: sem banco, sem rede, compartilhado entre Config, PDV, Impressao e testes.
  */
 
+import { validarPayloadPixEmv } from "@/lib/assinatura";
+
 export type LayoutCupomPdv = "80mm" | "A4";
 export type TamanhoFontePdv = "normal" | "grande";
 
@@ -44,6 +46,8 @@ export type PdvImpressaoConfig = {
   impressaoAutomatica: boolean;
   /** 10f — Tamanho da fonte do cupom 80mm. */
   tamanhoFonte: TamanhoFontePdv;
+  /** 11 — "Pix copia e cola" estático da empresa (BR Code EMV do banco), mostrado na cobrança por Pix. Vazio = sem código. */
+  pixEstatico: string;
 };
 
 export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
@@ -65,6 +69,7 @@ export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
   exibirCliente: true,
   impressaoAutomatica: false,
   tamanhoFonte: "normal",
+  pixEstatico: "",
 };
 
 export const ROTULO_VIA_PDV: Record<number, string> = {
@@ -85,6 +90,32 @@ function bool(v: unknown, padrao: boolean): boolean {
 function texto(v: unknown, max: number): string {
   if (typeof v !== "string") return "";
   return v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+const MAX_PIX = 1024;
+
+/**
+ * Normaliza o "Pix copia e cola" colado sem inventar nada: tira quebras/tabulações (alguns apps de banco
+ * quebram a linha) e espaços das pontas. Os espaços de dentro do código são do próprio payload e ficam.
+ * Só devolve o que passa na conferência do CRC; qualquer outra coisa vira vazio.
+ */
+function normalizarPix(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const semControle = v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_PIX);
+  return semControle && validarPayloadPixEmv(semControle) ? semControle : "";
+}
+
+function pixEstatico(v: unknown): string {
+  return normalizarPix(v);
+}
+
+/** Confere o "Pix copia e cola" digitado antes de salvar. Vazio = nada a validar. */
+export function validarPixEstaticoInformado(v: unknown): { ok: true; valor: string } | { ok: false; erro: string } {
+  const limpo = normalizarPix(v);
+  if (limpo) return { ok: true, valor: limpo };
+  const haviaTexto = typeof v === "string" && v.replace(/[\u0000-\u001f\u007f]/g, "").trim().length > 0;
+  if (!haviaTexto) return { ok: true, valor: "" };
+  return { ok: false, erro: "Pix copia e cola inválido: cole o código inteiro gerado pelo banco (começa com 000201 e termina com 4 caracteres de conferência)." };
 }
 
 /** Sanitiza qualquer JSON vindo do banco/cliente para um config válido. Nunca lança. */
@@ -111,6 +142,7 @@ export function sanitizarConfigPdvImpressao(bruto: unknown): PdvImpressaoConfig 
     exibirCliente: bool(f.exibirCliente, true),
     impressaoAutomatica: bool(f.impressaoAutomatica, false),
     tamanhoFonte: fonte === "grande" ? "grande" : "normal",
+    pixEstatico: pixEstatico(f.pixEstatico),
   };
 }
 

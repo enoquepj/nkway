@@ -1,3 +1,15 @@
+## Pix estático na venda — site (2026-12-04)
+
+**Bases publicadas e conferidas:** site `c5fee31` ("pessoa_fisica"); app `53b776a` ("pessoafisica_imple"). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `c5fee31`.
+
+**Feito no site (pacote `downloads/pix-estatico/`, base `c5fee31`, 11 arquivos):** campo `pixEstatico` na configuração do PDV (`src/lib/pdvImpressao.ts`) com o "Pix copia e cola" da empresa, validado por `validarPayloadPixEmv` (CRC-16 do BR Code); `salvarConfigPdv` recusa código inválido sem alterar o salvo; tela em Configurações → PDV e impressão; o sync entrega `config.pixEstatico` ao app.
+
+**Sem mudança de infraestrutura:** nada em Vercel, Supabase, `DATABASE_URL`, variáveis de ambiente, schema ou migração. O código fica no JSONB `dados` de `nk_pdv_config`, que já existe. Não é segredo: é o código público de pagamento da empresa.
+
+**Validação no sandbox (base `c5fee31`):** typegen, tsc, build, `build_and_start`, smoke 67/67, E7+E8 32/32, pessoa física 14/14, ações 172 chamadas/0 erro 500.
+
+**Depois:** app (mostrar o código na tela Cobrar → Pix). Em seguida: aceite no celular e os 6 pontos pendentes. O `nkway-app` deve voltar a privado.
+
 ## Pessoa física no cadastro pelo app (CPF) — 2026-12-04
 
 **Base publicada e conferida antes de mexer:** site `96aa6d5` ("ultimas-alterações": UF SP + `POST /api/mobile/entrar-web`); app `772ee5c` ("ajuste_app", 10 arquivos do pacote de ajustes). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `96aa6d5`.

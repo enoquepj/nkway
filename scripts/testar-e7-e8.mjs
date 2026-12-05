@@ -15,6 +15,14 @@ function cnpj(base) { const b = base.padEnd(12, "0").slice(0, 12); const dv = v 
 function cpf(base9) { const b = base9.padEnd(9, "0").slice(0, 9); const dv = v => { let s = 0; for (let i = 0; i < v.length; i++) s += Number(v[i]) * (v.length + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; }; const d1 = dv(b); return `${b}${d1}${dv(`${b}${d1}`)}`; }
 const documento = cnpj(String(Date.now()).slice(-12));
 const documentoPf = cpf(String(Date.now()).slice(-9));
+/** "Pix copia e cola" (BR Code EMV) com CRC-16 válido, para conferir o que o sync entrega ao app. */
+function pixValido() {
+  const tlv = (id, v) => `${id}${String(v.length).padStart(2, "0")}${v}`;
+  const corpo = `000201${tlv("26", tlv("00", "br.gov.bcb.pix") + tlv("01", "teste@nkway.com.br"))}${tlv("52", "0000")}${tlv("53", "986")}${tlv("54", "10.00")}${tlv("58", "BR")}${tlv("59", "NKWAY TESTE")}${tlv("60", "SAO PAULO")}${tlv("62", tlv("05", "E7TESTE"))}6304`;
+  let crc = 0xffff;
+  for (let i = 0; i < corpo.length; i++) { crc ^= corpo.charCodeAt(i) << 8; for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff; }
+  return `${corpo}${crc.toString(16).toUpperCase().padStart(4, "0")}`;
+}
 async function req(path, body, bearer) { const r = await fetch(`${base}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); const json = await r.json().catch(() => ({})); return { status: r.status, json }; }
 async function caso(nome, fn) { await fn(); pass++; console.log(`  ok ${nome}`); }
 try {
@@ -54,6 +62,16 @@ try {
     assert.equal(d.rows[0].cnpj,documentoPf);
     assert.equal(Number(d.rows[0].valor_ciclo),59.9);
   });
+  await caso("sync entrega config.pixEstatico sanitizado (válido passa, inválido vira vazio)", async () => {
+    const payload = pixValido();
+    await db.execute(sql`insert into nk_pdv_config (empresa_id, dados) values (${empresaId}::uuid, ${JSON.stringify({ pixEstatico: payload })}::jsonb) on conflict (empresa_id) do update set dados = excluded.dados`);
+    const y1 = await req("/api/mobile/sync?full=1", undefined, token);
+    assert.equal(y1.status, 200);
+    assert.equal(y1.json.config.pixEstatico, payload);
+    await db.execute(sql`update nk_pdv_config set dados = ${JSON.stringify({ pixEstatico: "000201lixo" })}::jsonb where empresa_id = ${empresaId}::uuid`);
+    const y2 = await req("/api/mobile/sync?full=1", undefined, token);
+    assert.equal(y2.json.config.pixEstatico, "");
+  });
   await caso("ponte de sessão: páginas do site abertas pelo app entram com o cookie do app (token só no corpo)", async () => {
     const getEntrarWeb = await fetch(`${base}/api/mobile/entrar-web`);
     assert.equal(getEntrarWeb.status, 405);
@@ -84,5 +102,5 @@ try {
   await caso("D1 carência após trial", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '1 day' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"carencia"); });
   await caso("D1 leitura após carência", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '4 days' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"leitura"); assert.equal(r.json.somenteLeitura,true); });
   await caso("D1 bloqueio após 30 dias de leitura", async () => { await db.execute(sql`update nk_empresa set trial_until=now()-interval '34 days' where id=${empresaId}::uuid`); const r=await req("/api/mobile/sessao",undefined,token); assert.equal(r.json.acesso.nivel,"bloqueado"); assert.equal(r.json.bloqueada,true); });
-  console.log(`NKWAY E7+E8: ${pass}/31 aprovados.`);
+  console.log(`NKWAY E7+E8: ${pass}/32 aprovados.`);
 } finally { if (empresaId) await db.execute(sql`delete from nk_empresa where id=${empresaId}::uuid`); if (empresaSpId) await db.execute(sql`delete from nk_empresa where id=${empresaSpId}::uuid`); if (empresaPfId) await db.execute(sql`delete from nk_empresa where id=${empresaPfId}::uuid`); await pegarPool().end(); }

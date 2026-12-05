@@ -237,10 +237,10 @@ else
   marca $TABELAS "tabelas de domínio oficiais (CFOP/CST/CSOSN/origem/IBS-CBS) como opções selecionáveis"
   if [[ $TABELAS -ne 0 ]]; then tail -40 /tmp/nk-tabelas-dominio.log; fi
 
-  echo "→ PDV e impressão (vias, logo, cancelados, confissão, 80mm/A4)"
+  echo "→ PDV e impressão (vias, logo, cancelados, confissão, 80mm/A4 e Pix estático)"
   node scripts/testar-pdv-impressao.mjs > /tmp/nk-pdv-impressao.log 2>&1
   PDVIMP=$?
-  marca $PDVIMP "PDV configurável por empresa: confirmação, vias, itens e layout (20 cenários)"
+  marca $PDVIMP "PDV configurável por empresa: confirmação, vias, itens, layout e Pix estático (24 cenários)"
   if [[ $PDVIMP -ne 0 ]]; then tail -40 /tmp/nk-pdv-impressao.log; fi
 
   echo "→ área técnica da plataforma (perfil interno, financeiro, atrasos, demonstração e bloqueio por falta de pagamento)"
@@ -288,7 +288,7 @@ else
   echo "→ E7 + E8 (cadastro e assinatura pelo app, preço travado, régua D1, as 27 UFs e CPF)"
   node --experimental-strip-types scripts/testar-e7-e8.mjs "$BASE" > /tmp/nk-e7-e8.log 2>&1
   E7E8=$?
-  marca $E7E8 "E7+E8: cadastro/assinatura mobile, trava de preço, D1, empresa de SP e pessoa física (31 verificações)"
+  marca $E7E8 "E7+E8: cadastro/assinatura mobile, trava de preço, D1, empresa de SP, pessoa física e Pix estático no sync (32 verificações)"
   if [[ $E7E8 -ne 0 ]]; then tail -40 /tmp/nk-e7-e8.log; fi
 
   echo "→ Pessoa física (CPF no cadastro, tipo de pessoa e assinatura no CPF)"

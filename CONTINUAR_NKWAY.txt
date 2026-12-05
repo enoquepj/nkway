@@ -1,3 +1,15 @@
+## Pix estático na venda — site (2026-12-04)
+
+**Bases publicadas e conferidas:** site `c5fee31` ("pessoa_fisica"); app `53b776a` ("pessoafisica_imple", os 5 arquivos do pacote da pessoa física). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `c5fee31`.
+
+**Feito no site (pacote `downloads/pix-estatico/`, base `c5fee31`, 11 arquivos):** novo campo `pixEstatico` na configuração do PDV (`src/lib/pdvImpressao.ts`) — o "Pix copia e cola" da empresa, normalizado (quebras de linha e espaços das pontas removidos; os espaços de dentro do código são do próprio payload e ficam) e só aceito se passar em `validarPayloadPixEmv` (CRC-16 do BR Code). Código inválido nunca chega ao app: o sanitizador devolve vazio e `salvarConfigPdv` recusa com mensagem clara sem alterar o que estava salvo. Tela nova em Configurações → PDV e impressão para colar o código. O sync entrega o campo em `config.pixEstatico` (vazio = sem código).
+
+**Arquivos:** `src/lib/pdvImpressao.ts`, `src/server/acoes/config.ts`, `src/views/Config.tsx`, `scripts/testar-pdv-impressao.mjs` (24 cenários), `scripts/testar-e7-e8.mjs` (32 verificações, inclui o sync), `scripts/smoke.sh` e os documentos.
+
+**Validação no sandbox (base `c5fee31`):** typegen, tsc, build, `build_and_start`, smoke 67/67, E7+E8 32/32, pessoa física 14/14, ações 172 chamadas/0 erro 500. Sem migração, schema, dependência, `package.json` ou segredo.
+
+**Depois:** app (guardar `config` no cache e mostrar o código na tela Cobrar → Pix, texto grande + Compartilhar; QR depois, se pedido). Em seguida: aceite no celular e os 6 pontos pendentes. O `nkway-app` deve voltar a privado; Asaas em produção antes de vender.
+
 ## Pessoa física no cadastro pelo app (CPF) — 2026-12-04
 
 **Base publicada e conferida antes de mexer:** site `96aa6d5` ("ultimas-alterações": UF SP + `POST /api/mobile/entrar-web`); app `772ee5c` ("ajuste_app", 10 arquivos do pacote de ajustes). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `96aa6d5`.

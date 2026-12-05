@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { empresas, pdvConfigs, usuarios } from "@/db/schema";
 import { mascaraDocumento } from "@/lib/dominio";
-import { sanitizarConfigPdvImpressao } from "@/lib/pdvImpressao";
+import { sanitizarConfigPdvImpressao, validarPixEstaticoInformado } from "@/lib/pdvImpressao";
 import { normalizarPerfil } from "@/lib/permissoes";
 import { cancelarAssinaturaCnpj, contratarAssinaturaCnpj } from "@/server/acoes/assinatura";
 import { criarUsuario, alternarStatusUsuario } from "@/server/acoes/usuarios";
@@ -161,7 +161,11 @@ export async function removerOperador(id: string): Promise<Resultado> {
 export async function salvarConfigPdv(bruto: unknown): Promise<Resultado> {
   try {
     const { empresa, usuario } = await exigirPermissao("config.gerenciar");
-    const cfg = sanitizarConfigPdvImpressao((corpo(bruto) as Record<string, unknown> | null) ?? {});
+    const entrada = (corpo(bruto) as Record<string, unknown> | null) ?? {};
+    // O "Pix copia e cola" da empresa só entra se for um BR Code EMV com CRC válido; o app nunca mostra código inválido.
+    const pix = validarPixEstaticoInformado(entrada.pixEstatico);
+    if (!pix.ok) return { ok: false, erro: pix.erro };
+    const cfg = sanitizarConfigPdvImpressao({ ...entrada, pixEstatico: pix.valor });
     await db
       .insert(pdvConfigs)
       .values({ empresaId: empresa.id, dados: cfg as unknown as Record<string, unknown>, atualizadoEm: new Date() })
@@ -176,7 +180,7 @@ export async function salvarConfigPdv(bruto: unknown): Promise<Resultado> {
       entidade: "pdv_config",
       registroId: empresa.id,
       resumo: `Configuração de PDV/impressão atualizada (vias ${cfg.nroVias}, layout ${cfg.layoutCupom}, confirmação ${cfg.confirmarAntesImprimir ? "sim" : "não"})`,
-      alteracoes: { nroVias: cfg.nroVias, layoutCupom: cfg.layoutCupom, confirmarAntesImprimir: cfg.confirmarAntesImprimir, imprimeLogo: cfg.imprimeLogo, confissaoDivida: cfg.confissaoDivida },
+      alteracoes: { nroVias: cfg.nroVias, layoutCupom: cfg.layoutCupom, confirmarAntesImprimir: cfg.confirmarAntesImprimir, imprimeLogo: cfg.imprimeLogo, confissaoDivida: cfg.confissaoDivida, pixEstatico: cfg.pixEstatico ? "configurado" : "vazio" },
     });
     revalidatePath("/config");
     revalidatePath("/pdv");
