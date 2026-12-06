@@ -1,3 +1,15 @@
+## Ponto 4 dos pendentes — protótipo Next retirado do app + decisões dos pontos 3, 5 e 6 (2026-12-04)
+
+**Bases publicadas e conferidas:** site `1cda60e` ("home_site"); app `8b4910e` ("home_app").
+
+**Feito no app (pacote `downloads/nkway-app-sem-prototipo/`, base `8b4910e`):** removidos `src/app/`, `src/db/`, `src/lib/`, `next.config.ts`, `drizzle.config.json`, `postcss.config.mjs` e `eslint.config.mjs` (protótipo com contrato diferente do site e gerador de Pix falso); atualizados `README.md`, `CONTINUAR_APP.txt` e `tsconfig.json`. Remoção com backup em %TEMP%, conferência de imports e recusa da pasta do site; `package.json` e `package-lock.json` intactos.
+
+**Decisões registradas:** (3) catálogo inicial continua VAZIO, com o aviso que já existe no app; (5) Etapa 6 do protótipo ABANDONADA; (6) `NKWAY_TECH_TOKEN` fica como está.
+
+**Validação:** clone sem o protótipo com `npx tsc --noEmit` sem erros e teste do contrato 25/25; site (sandbox, base `1cda60e`) com smoke 68/68, E7+E8 32/32, pessoa física 14/14, resumo 5/5, venda mobile 13/13 e ações 172/0.
+
+**Falta:** aceite no celular e o "PDV no celular com menos botões". O `nkway-app` deve voltar a privado; Asaas em produção antes de vender.
+
 ## Ponto 2 dos pendentes — totais da Home do app (2026-12-04)
 
 **Bases publicadas e conferidas:** site `f3421ec` ("credito_debito"); app `0ac98ad` ("credito_debito"). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `f3421ec`.

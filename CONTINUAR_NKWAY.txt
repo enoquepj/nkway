@@ -1,3 +1,15 @@
+## Ponto 4 dos pendentes — protótipo Next retirado do app + decisões dos pontos 3, 5 e 6 (2026-12-04)
+
+**Bases publicadas e conferidas:** site `1cda60e` ("home_site", com `GET /api/mobile/resumo` no ar: 401 sem token); app `8b4910e` ("home_app").
+
+**Feito no app (pacote `downloads/nkway-app-sem-prototipo/`, base `8b4910e`):** removidos `src/app/` (42 arquivos), `src/db/`, `src/lib/`, `next.config.ts`, `drizzle.config.json`, `postcss.config.mjs` e `eslint.config.mjs` — o protótipo não era o servidor oficial, tinha contrato diferente do site e um gerador de Pix falso. Atualizados `README.md`, `CONTINUAR_APP.txt` e `tsconfig.json` (sem o `baseUrl` depreciado e sem referências ao Next: o `npm run typecheck` do app voltou a passar). A remoção guarda backup em %TEMP%, confere que nenhum arquivo do app importa o protótipo e recusa a pasta do site. `package.json` e `package-lock.json` não mudam: as dependências do protótipo (next, drizzle, pg, react-dom, tailwind) ficam para uma tarefa própria.
+
+**Decisões registradas:** (3) catálogo inicial da conta criada pelo app continua VAZIO — o aviso para cadastrar os produtos no site já aparece na tela de conta criada; nada de produtos de exemplo em conta de cliente. (5) Etapa 6 do protótipo (agenda, loja, compras) ABANDONADA — o site oficial não tem essas rotas. (6) `NKWAY_TECH_TOKEN` fica como está — sem o token, `/tecnica` responde 503 de propósito.
+
+**Validação:** em clone limpo sem o protótipo, `npx tsc --noEmit` (tsconfig do repositório) e `tsconfig.app.json` sem erros; teste do contrato contra o site oficial local 25/25 cenários; pacote aplicado em clone limpo (53 arquivos removidos, 3 documentos atualizados, backup criado, `package.json` intacto). Site (sandbox, base `1cda60e`): typegen, tsc, build, `build_and_start`, smoke 68/68, E7+E8 32/32, pessoa física 14/14, resumo 5/5, venda mobile 13/13, ações 172 chamadas/0 erro 500.
+
+**Falta:** aceite no celular (Expo Go) e o "PDV no celular com menos botões" (pedido da usuária). O `nkway-app` deve voltar a privado; Asaas em produção antes de vender.
+
 ## Ponto 2 dos pendentes — totais da Home do app (2026-12-04)
 
 **Bases publicadas e conferidas:** site `f3421ec` ("credito_debito"); app `0ac98ad` ("credito_debito"). Produção: `/api/health` `{"ok":true}` e `/api/versao` = `f3421ec`.
