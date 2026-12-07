@@ -4,9 +4,12 @@ import { Button, Icon, Modal, cn } from "@/components/ui";
 import { QrCode } from "@/components/QrCode";
 import { dataHoraBR, moeda, num, round2 } from "@/lib/dominio";
 import {
+  ROTULO_CRT,
   chaveBlocos,
+  crtDoEmitente,
   payloadQrNfce,
   rotuloFormaImpresso,
+  totalIbsCbsIs,
   tributosDoDoc,
   type DocFiscal,
   type Emitente,
@@ -50,6 +53,8 @@ function CupomNfce({
   cancelados?: ItemCanceladoPdv[];
 }) {
   const tributos = tributosDoDoc(doc.itens, new Map());
+  const ibsCbs = totalIbsCbsIs(doc.itens);
+  const porRotuloTributo = (prefixo: string) => round2(tributos.itens.filter((t) => t.label.startsWith(prefixo)).reduce((s, t) => s + t.valor, 0));
   const formas = doc.pagamentos.length ? doc.pagamentos.map((p) => p.forma) : [doc.forma];
   const comConfissao = deveImprimirConfissao(cfg, formas, "fiscal");
   const umaLinha = cfg.imprimirUmaLinha;
@@ -131,6 +136,11 @@ function CupomNfce({
                   <span className="block text-[8px] text-ink-400">
                     {i.unidade} · un {moeda(i.precoUnit)}
                   </span>
+                  {((i.ibsAliq ?? 0) > 0 || (i.cbsAliq ?? 0) > 0) && (
+                    <span className="block text-[7.5px] text-ink-500">
+                      Base {moeda(i.total)} · IBS UF {num(i.ibsAliq ?? 0, 2)}% {moeda(round2((i.total * (i.ibsAliq ?? 0)) / 100))} · CBS {num(i.cbsAliq ?? 0, 2)}% {moeda(round2((i.total * (i.cbsAliq ?? 0)) / 100))}
+                    </span>
+                  )}
                   {cfg.imprimirDescontoAcrescimoItens && ((i.desconto ?? 0) > 0 || (i.acrescimo ?? 0) > 0) && (
                     <span className="block text-[8px] text-ink-500">
                       {(i.desconto ?? 0) > 0 ? `Desc −${moeda(i.desconto ?? 0)}` : ""}
@@ -186,7 +196,8 @@ function CupomNfce({
       {cfg.exibirTributos && (
         <div className="mt-1.5 border-t border-dashed border-ink-300 pt-1.5 text-center">
           <p className="font-bold uppercase">Tributos aproximados</p>
-          <p>Federal {moeda(round2(tributos.total - tributos.itens[0].valor))} · Municipal/Estadual {moeda(tributos.itens[0].valor)}</p>
+          <p>Federal {moeda(porRotuloTributo("PIS") + porRotuloTributo("COFINS") + porRotuloTributo("CBS"))} · Municipal/Estadual {moeda(porRotuloTributo("ICMS") + porRotuloTributo("IBS"))}</p>
+          <p>IBS {moeda(ibsCbs.vIBSUF ?? 0)} · CBS {moeda(ibsCbs.vCBS ?? 0)}</p>
           <p className="text-[9px]">Total estimado {moeda(tributos.total)} — Lei 12.741/2012</p>
         </div>
       )}
@@ -255,6 +266,8 @@ function DanfeA4({
   cancelados?: ItemCanceladoPdv[];
 }) {
   const tributos = tributosDoDoc(doc.itens, new Map());
+  const ibsCbs = totalIbsCbsIs(doc.itens);
+  const crt = crtDoEmitente(emit);
   const totQtd = doc.itens.reduce((s, i) => s + i.qtd, 0);
   const formas = doc.pagamentos.length ? doc.pagamentos.map((p) => p.forma) : [doc.forma];
   const comConfissao = deveImprimirConfissao(cfg, formas, "fiscal");
@@ -304,10 +317,12 @@ function DanfeA4({
               <p className="text-[13px] font-bold">{doc.modelo === "NF-e" ? "NF-e" : doc.modelo}</p>
             </div>
           </div>
-          <div className="mt-1 grid grid-cols-3 gap-1">
+          <div className="mt-1 grid grid-cols-4 gap-1">
             <Caixa titulo="CNPJ"><span className="text-[10px] font-bold">{emit.cnpj}</span></Caixa>
             <Caixa titulo="Inscrição estadual"><span className="text-[10px]">{emit.ie || "ISENTO"}</span></Caixa>
             <Caixa titulo="Regime tributário"><span className="text-[9px] uppercase">{emit.regime}</span></Caixa>
+            {/* NT 2026.010: o CRT (Código do Regime Tributário) passa a ser impresso no quadro de identificação. */}
+            <Caixa titulo="CRT"><span className="text-[9px] font-bold">{crt ? `${crt} — ${ROTULO_CRT[crt] ?? ""}` : "—"}</span></Caixa>
           </div>
           <div className="mt-1 grid grid-cols-3 gap-1">
             <Caixa titulo="Endereço" className="col-span-2"><span className="text-[9.5px]">{emit.endereco}</span></Caixa>
@@ -349,6 +364,25 @@ function DanfeA4({
         ))}
       </div>
 
+      {/* NT 2026.010: bloco "Total do IBS/CBS/IS" logo após o total do ICMS/IPI. O que não existe na operação fica sem valor. */}
+      <p className="mt-2 border-y border-ink-300 py-0.5 text-center text-[9px] font-bold uppercase">Total do IBS/CBS/IS</p>
+      <div className="mt-1 grid grid-cols-4 gap-1">
+        {([
+          ["Valor da CBS", ibsCbs.vCBS],
+          ["Valor do IBS UF", ibsCbs.vIBSUF],
+          ["Valor do IBS Município", ibsCbs.vIBSMun],
+          ["Valor do Imposto Seletivo", ibsCbs.vIS],
+          ["Valor do IBS Monofásico", ibsCbs.vIBSMono],
+          ["Valor da CBS Monofásica", ibsCbs.vCBSMono],
+          ["IBS Monofásico por retenção", ibsCbs.vIBSMonoReten],
+          ["CBS Monofásica por retenção", ibsCbs.vCBSMonoReten],
+        ] as const).map(([rotulo, valor]) => (
+          <Caixa key={rotulo} titulo={rotulo}>
+            <span className="text-[10.5px] font-bold">{valor === null ? "—" : moeda(valor)}</span>
+          </Caixa>
+        ))}
+      </div>
+
       <p className="mt-2 border-y border-ink-300 py-0.5 text-center text-[9px] font-bold uppercase">Dados dos produtos e serviços</p>
       <table className="mt-1 w-full border-collapse text-[9px]">
         <thead>
@@ -371,6 +405,11 @@ function DanfeA4({
               <td className="border border-ink-200 px-1 py-0.5">{String(k + 1).padStart(6, "0")}</td>
               <td className="border border-ink-200 px-1 py-0.5">
                 {i.nome}
+                {((i.ibsAliq ?? 0) > 0 || (i.cbsAliq ?? 0) > 0) && (
+                  <span className="block text-[7.5px] text-ink-500">
+                    Base {moeda(i.total)} · IBS UF {num(i.ibsAliq ?? 0, 2)}% {moeda(round2((i.total * (i.ibsAliq ?? 0)) / 100))} · CBS {num(i.cbsAliq ?? 0, 2)}% {moeda(round2((i.total * (i.cbsAliq ?? 0)) / 100))}
+                  </span>
+                )}
                 {cfg.imprimirDescontoAcrescimoItens && ((i.desconto ?? 0) > 0 || (i.acrescimo ?? 0) > 0) && (
                   <span className="block text-[7.5px] text-ink-500">
                     {(i.desconto ?? 0) > 0 ? `Desc −${moeda(i.desconto ?? 0)}` : ""}

@@ -1127,13 +1127,22 @@ export function PdvView({
         return toast(checkCredito.erro, "erro");
       }
 
-      const itensSnapshot = linhas.map((l) => ({
-        nome: l.nome,
-        qtd: l.qtd,
-        precoUnit: l.preco,
-        total: round2(l.qtd * l.preco),
-        unidade: l.unidade,
-      }));
+      const itensSnapshot = linhas.map((l) => {
+        const prod = produtos.find((p) => p.id === l.produtoId);
+        return {
+          nome: l.nome,
+          qtd: l.qtd,
+          precoUnit: l.preco,
+          total: round2(l.qtd * l.preco),
+          unidade: l.unidade,
+          // Alíquotas do produto para o cupom e o DANFE exibirem os tributos do item (IBS/CBS incluídos).
+          icmsAliq: prod?.icmsAliq ?? 0,
+          pisAliq: prod?.pisAliq ?? 0,
+          cofinsAliq: prod?.cofinsAliq ?? 0,
+          ibsAliq: prod?.ibsAliq ?? 0,
+          cbsAliq: prod?.cbsAliq ?? 0,
+        };
+      });
 
       // Id único da operação: vai junto com a venda e, se a resposta se perder, o reenvio da fila não duplica no servidor.
       const idFilaOperacao = gerarIdFilaPdv();

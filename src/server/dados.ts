@@ -114,6 +114,11 @@ export type ProdutoDto = {
   validade: string;
   localizacao: string;
   icmsAliq: number;
+  /** Alíquotas que o cupom e o DANFE precisam para exibir os tributos do item (ICMS, PIS, Cofins, IBS e CBS). */
+  pisAliq: number;
+  cofinsAliq: number;
+  ibsAliq: number;
+  cbsAliq: number;
   situacao: SituacaoEstoque;
   margem: number;
   markup: number;
@@ -151,6 +156,10 @@ export async function listarProdutos(empresaId: string, apenasAtivos = false) {
       validade: p.validade ? iso(p.validade) : "",
       localizacao: p.localizacao,
       icmsAliq: N(p.icmsAliq),
+      pisAliq: N(p.pisAliq),
+      cofinsAliq: N(p.cofinsAliq),
+      ibsAliq: N(p.ibsAliq),
+      cbsAliq: N(p.cbsAliq),
       situacao: situacaoEstoque(N(p.estoque, 3), N(p.estoqueMin, 3)),
       margem: preco > 0 ? round2(((preco - custo) / preco) * 100) : 0,
       markup: custo > 0 ? round2((preco / custo - 1) * 100) : 0,

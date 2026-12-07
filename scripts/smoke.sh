@@ -237,6 +237,12 @@ else
   marca $TABELAS "tabelas de domínio oficiais (CFOP/CST/CSOSN/origem/IBS-CBS) como opções selecionáveis"
   if [[ $TABELAS -ne 0 ]]; then tail -40 /tmp/nk-tabelas-dominio.log; fi
 
+  echo "→ Documentos fiscais (cupom e DANFE): tributos por item, Total do IBS/CBS/IS e CRT"
+  node scripts/testar-documentos-fiscais.mjs > /tmp/nk-documentos-fiscais.log 2>&1
+  DOCFISC=$?
+  marca $DOCFISC "documentos fiscais: tributos do item, bloco Total do IBS/CBS/IS (NT 2026.010) e CRT (6 cenários)"
+  if [[ $DOCFISC -ne 0 ]]; then tail -40 /tmp/nk-documentos-fiscais.log; fi
+
   echo "→ Duplicar produto e blindagem de escala (pool, migrações com marca de versão, índices)"
   node scripts/testar-produtos-e-escala.mjs > /tmp/nk-produtos-escala.log 2>&1
   PRODESC=$?

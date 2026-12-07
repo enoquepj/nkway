@@ -4,6 +4,7 @@
  * e DAMDFE em A4. Tudo é só cálculo e texto — a renderização fica em Impressao.tsx.
  */
 import { FORMAS_PAGAMENTO, round2, soDigitos, tributosEstimados } from "@/lib/dominio";
+import { crtSugeridoParaRegime } from "@/lib/tributacao";
 import type { ProdutoRow } from "@/db/schema";
 
 export type Emitente = {
@@ -28,6 +29,11 @@ export type ItemDanfe = {
   cfop?: string;
   csosn?: string;
   icmsAliq?: number;
+  /** Alíquotas do produto (vêm do cadastro) para os tributos do item no cupom e no DANFE. */
+  pisAliq?: number;
+  cofinsAliq?: number;
+  ibsAliq?: number;
+  cbsAliq?: number;
   /** Etapa 1 PDV/impressão: desconto/acréscimo do item (opcional, só exibe se > 0). */
   desconto?: number;
   acrescimo?: number;
@@ -86,32 +92,77 @@ export function payloadQrNfce(doc: DocFiscal, emit: Emitente, cscId: string): st
   return url.length <= 134 ? url : `${url.slice(0, 131)}...`;
 }
 
-/** carga tributária aproximada (Lei 12.741) a partir das alíquotas do produto */
+/**
+ * Carga tributária aproximada (Lei 12.741) a partir das alíquotas do item — e, quando o item não
+ * trouxer alíquota, do produto cadastrado. Antes, sem o produto no mapa, o documento saía zerado.
+ */
 export function tributosDoDoc(itens: ItemDanfe[], porNome: Map<string, ProdutoRow | undefined>) {
   const soma = itens.reduce(
     (acc, i) => {
       const p = porNome.get(i.nome);
-      if (!p) return acc;
+      const aliq = (doItem: number | undefined, doProduto: unknown) => (doItem !== undefined ? Number(doItem) : Number(doProduto ?? 0));
       return {
-        icms: acc.icms + (i.total * Number(p.icmsAliq)) / 100,
-        pis: acc.pis + (i.total * Number(p.pisAliq)) / 100,
-        cofins: acc.cofins + (i.total * Number(p.cofinsAliq)) / 100,
-        ibs: acc.ibs + (i.total * Number(p.ibsAliq)) / 100,
-        cbs: acc.cbs + (i.total * Number(p.cbsAliq)) / 100,
+        icms: acc.icms + (i.total * aliq(i.icmsAliq, p?.icmsAliq)) / 100,
+        pis: acc.pis + (i.total * aliq(i.pisAliq, p?.pisAliq)) / 100,
+        cofins: acc.cofins + (i.total * aliq(i.cofinsAliq, p?.cofinsAliq)) / 100,
+        ibs: acc.ibs + (i.total * aliq(i.ibsAliq, p?.ibsAliq)) / 100,
+        cbs: acc.cbs + (i.total * aliq(i.cbsAliq, p?.cbsAliq)) / 100,
       };
     },
     { icms: 0, pis: 0, cofins: 0, ibs: 0, cbs: 0 },
   );
-  return tributosEstimados(
-    round2(itens.reduce((s, i) => s + i.total, 0)),
-    {
-      icms: round2(soma.icms),
-      pis: round2(soma.pis),
-      cofins: round2(soma.cofins),
-      ibs: round2(soma.ibs),
-      cbs: round2(soma.cbs),
+  // Valores já somados por tributo. (Passar valores para `tributosEstimados`, que espera alíquotas,
+  // aplicava o percentual duas vezes e inflava o total impresso.)
+  const lista = [
+    { label: "ICMS", valor: round2(soma.icms) },
+    { label: "PIS", valor: round2(soma.pis) },
+    { label: "COFINS", valor: round2(soma.cofins) },
+    { label: "IBS (teste 2026)", valor: round2(soma.ibs) },
+    { label: "CBS (teste 2026)", valor: round2(soma.cbs) },
+  ];
+  return { itens: lista, total: round2(lista.reduce((s, i) => s + i.valor, 0)) };
+}
+
+/** CRT (Código do Regime Tributário) do emitente, impresso no quadro de identificação do DANFE (NT 2026.010). */
+export function crtDoEmitente(emit: Emitente): number | null {
+  return crtSugeridoParaRegime(emit.regime);
+}
+
+export const ROTULO_CRT: Record<number, string> = {
+  1: "Simples Nacional",
+  2: "Simples Nacional (excesso de sublimite)",
+  3: "Regime Normal",
+  4: "MEI",
+};
+
+/**
+ * Bloco "Total do IBS/CBS/IS" do DANFE (NT 2026.010).
+ * Só sai preenchido o que o ERP tem: CBS e IBS UF (fase de teste de 2026, alíquota estadual).
+ * IBS Município, Imposto Seletivo e os monofásicos ficam sem valor — a NT determina não preencher
+ * o que não existe na operação. A divisão do IBS e o IS entram quando o cadastro fiscal tiver esses campos.
+ */
+export type TotalIbsCbsIs = {
+  vCBS: number | null;
+  vIBSUF: number | null;
+  vIBSMun: number | null;
+  vIS: number | null;
+  vIBSMono: number | null;
+  vCBSMono: number | null;
+  vIBSMonoReten: number | null;
+  vCBSMonoReten: number | null;
+};
+
+export function totalIbsCbsIs(itens: ItemDanfe[], porNome: Map<string, ProdutoRow | undefined> = new Map()): TotalIbsCbsIs {
+  const soma = itens.reduce(
+    (acc, i) => {
+      const p = porNome.get(i.nome);
+      const ibs = i.ibsAliq !== undefined ? Number(i.ibsAliq) : Number(p?.ibsAliq ?? 0);
+      const cbs = i.cbsAliq !== undefined ? Number(i.cbsAliq) : Number(p?.cbsAliq ?? 0);
+      return { ibs: acc.ibs + (i.total * ibs) / 100, cbs: acc.cbs + (i.total * cbs) / 100 };
     },
+    { ibs: 0, cbs: 0 },
   );
+  return { vCBS: round2(soma.cbs), vIBSUF: round2(soma.ibs), vIBSMun: null, vIS: null, vIBSMono: null, vCBSMono: null, vIBSMonoReten: null, vCBSMonoReten: null };
 }
 
 export type MdfeImpresso = {

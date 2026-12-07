@@ -1,3 +1,13 @@
+## Documentos fiscais: tributos por item, Total do IBS/CBS/IS e CRT (NT 2026.010) — 2026-12-04
+
+**Base publicada:** site `89efffa` ("Duplicar_prondutos_Escala"); app `298d826` ("qrcodpix").
+
+**Feito no site (pacote `downloads/documentos-fiscais/`, base `89efffa`, 11 arquivos):** as alíquotas do produto (ICMS, PIS, Cofins, IBS e CBS) chegam aos itens do cupom e do DANFE — os tributos saíam zerados e com o percentual aplicado duas vezes. DANFE A4 ganhou o bloco "Total do IBS/CBS/IS" (CBS e IBS UF preenchidos; o que não existe na operação fica sem valor), o CRT no quadro do emitente e a linha de IBS e CBS por item. O cupom de 80 mm ganhou a linha de IBS e CBS e a divisão Federal × Municipal/Estadual corrigida.
+
+**Pendente para a conformidade plena:** divisão do IBS em UF e Município, Imposto Seletivo, grupo de redução, `cClassTrib` por item e o XML com os grupos de impostos por item e o IBSCBSTot (a emissão real depende de um provedor como Nuvem Fiscal ou Focus NFe).
+
+**Validação no sandbox (base `e2e2cb9`):** typegen, tsc, build, `build_and_start`, smoke 70/70, E7+E8 32/32, pessoa física 14/14, documentos fiscais 6/6, ações 174 chamadas/0 erro 500.
+
 ## Duplicar produto + blindagem de escala para vários assinantes (2026-12-04)
 
 **Base publicada:** site `e2e2cb9` ("decisões"); app `298d826` ("qrcodpix").

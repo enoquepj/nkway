@@ -1,3 +1,15 @@
+## Documentos fiscais: tributos por item, Total do IBS/CBS/IS e CRT (NT 2026.010) — 2026-12-04
+
+**Base publicada:** site `89efffa` ("Duplicar_prondutos_Escala"); app `298d826` ("qrcodpix").
+
+**Feito no site (pacote `downloads/documentos-fiscais/`, base `89efffa`, 11 arquivos):** tributos corretos no cupom e no DANFE (antes zerados), bloco "Total do IBS/CBS/IS", CRT do emitente e linha de IBS e CBS por item.
+
+**Sem mudança de infraestrutura:** nada em Vercel, Supabase, `DATABASE_URL`, variáveis de ambiente, schema ou migração. É só a montagem e a impressão dos documentos.
+
+**Pendente:** divisão do IBS em UF e Município, Imposto Seletivo, grupo de redução, `cClassTrib` por item e o XML com os grupos de impostos e o IBSCBSTot — a emissão real depende de um provedor (Nuvem Fiscal ou Focus NFe), com certificado e ambiente de homologação/produção.
+
+**Validação no sandbox (base `e2e2cb9`):** typegen, tsc, build, `build_and_start`, smoke 70/70, E7+E8 32/32, pessoa física 14/14, documentos fiscais 6/6, ações 174 chamadas/0 erro 500.
+
 ## Duplicar produto + blindagem de escala para vários assinantes (2026-12-04)
 
 **Base publicada:** site `e2e2cb9` ("decisões"); app `298d826` ("qrcodpix").

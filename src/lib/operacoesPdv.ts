@@ -49,6 +49,12 @@ export type ItemReciboTermicoPdv = {
   /** Etapa 1 PDV/impressão: desconto/acréscimo do item (opcional, só exibe se > 0). */
   desconto?: number;
   acrescimo?: number;
+  /** Alíquotas do produto (vêm do cadastro) para o cupom e o DANFE exibirem os tributos do item. */
+  icmsAliq?: number;
+  pisAliq?: number;
+  cofinsAliq?: number;
+  ibsAliq?: number;
+  cbsAliq?: number;
 };
 
 export type ItemCanceladoPdv = {
@@ -215,7 +221,7 @@ export function montarReciboDeFechamentoPdv(params: {
   operador: string;
   terminal: string;
   ambiente: string;
-  itens: readonly { nome: string; qtd: number; precoUnit: number; total?: number; unidade?: string | null; desconto?: number; acrescimo?: number }[];
+  itens: readonly { nome: string; qtd: number; precoUnit: number; total?: number; unidade?: string | null; desconto?: number; acrescimo?: number; icmsAliq?: number; pisAliq?: number; cofinsAliq?: number; ibsAliq?: number; cbsAliq?: number }[];
   subtotal: number;
   desconto: number;
   frete?: number;
@@ -244,6 +250,7 @@ export function montarReciboDeFechamentoPdv(params: {
     const precoUnit = round2(Number(it.precoUnit) || 0);
     const desconto = round2(Math.max(0, Number((it as { desconto?: unknown }).desconto) || 0));
     const acrescimo = round2(Math.max(0, Number((it as { acrescimo?: unknown }).acrescimo) || 0));
+    const aliq = (v: unknown) => (v === undefined || v === null ? undefined : round2(Number(v) || 0));
     return {
       numero: idx + 1,
       nome: String(it.nome || "ITEM"),
@@ -253,6 +260,11 @@ export function montarReciboDeFechamentoPdv(params: {
       total: it.total !== undefined ? round2(Number(it.total)) : round2(qtd * precoUnit),
       ...(desconto > 0 ? { desconto } : {}),
       ...(acrescimo > 0 ? { acrescimo } : {}),
+      ...(aliq(it.icmsAliq) !== undefined ? { icmsAliq: aliq(it.icmsAliq) } : {}),
+      ...(aliq(it.pisAliq) !== undefined ? { pisAliq: aliq(it.pisAliq) } : {}),
+      ...(aliq(it.cofinsAliq) !== undefined ? { cofinsAliq: aliq(it.cofinsAliq) } : {}),
+      ...(aliq(it.ibsAliq) !== undefined ? { ibsAliq: aliq(it.ibsAliq) } : {}),
+      ...(aliq(it.cbsAliq) !== undefined ? { cbsAliq: aliq(it.cbsAliq) } : {}),
     };
   });
 
@@ -485,6 +497,11 @@ export function converterReciboParaDocFiscalPdv(recibo: ReciboTermicoPdv): DocFi
       total: i.total,
       ...(i.desconto ? { desconto: i.desconto } : {}),
       ...(i.acrescimo ? { acrescimo: i.acrescimo } : {}),
+      ...(i.icmsAliq !== undefined ? { icmsAliq: i.icmsAliq } : {}),
+      ...(i.pisAliq !== undefined ? { pisAliq: i.pisAliq } : {}),
+      ...(i.cofinsAliq !== undefined ? { cofinsAliq: i.cofinsAliq } : {}),
+      ...(i.ibsAliq !== undefined ? { ibsAliq: i.ibsAliq } : {}),
+      ...(i.cbsAliq !== undefined ? { cbsAliq: i.cbsAliq } : {}),
     })),
     subtotal: recibo.subtotal,
     desconto: recibo.desconto,
