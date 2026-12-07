@@ -211,6 +211,78 @@ export async function alternarProduto(id: string): Promise<Resultado> {
   }
 }
 
+/**
+ * Duplica um produto da empresa: mesma ficha e mesmos parâmetros fiscais.
+ * A cópia nasce sem estoque (o estoque é controlado por movimentação), sem código de barras (o
+ * leitor não pode achar dois produtos com o mesmo GTIN), sem lote/validade e com um SKU próprio.
+ */
+export async function duplicarProduto(id: string): Promise<Resultado> {
+  try {
+    const { empresaId, usuario } = await exigirPermissao("cadastros.produtos");
+    if (!uuidValido(id)) return { ok: false, erro: "Produto inválido." };
+    const resultado = await db.transaction(async (tx) => {
+      const [origem] = await tx.select().from(produtos).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId))).limit(1);
+      if (!origem) return { ok: false as const, erro: "Produto não encontrado nesta empresa." };
+      const base = (origem.sku || "SEM-SKU").slice(0, 40);
+      let sku = `${base}-COPIA`;
+      for (let n = 2; n <= 50; n++) {
+        const [existe] = await tx.select({ id: produtos.id }).from(produtos).where(and(eq(produtos.empresaId, empresaId), eq(produtos.sku, sku))).limit(1);
+        if (!existe) break;
+        sku = `${base}-COPIA-${n}`;
+      }
+      const [novo] = await tx
+        .insert(produtos)
+        .values({
+          empresaId,
+          nome: `${origem.nome} (cópia)`.slice(0, 140),
+          sku,
+          gtin: "SEM GTIN",
+          categoria: origem.categoria,
+          marca: origem.marca,
+          unidade: origem.unidade,
+          custo: origem.custo,
+          preco: origem.preco,
+          estoque: 0,
+          estoqueMin: origem.estoqueMin,
+          pesavel: origem.pesavel,
+          ativo: true,
+          ncm: origem.ncm,
+          cest: origem.cest,
+          lote: "",
+          validade: null,
+          localizacao: origem.localizacao,
+          cfop: origem.cfop,
+          csosn: origem.csosn,
+          icmsAliq: origem.icmsAliq,
+          pisAliq: origem.pisAliq,
+          cofinsAliq: origem.cofinsAliq,
+          ibsAliq: origem.ibsAliq,
+          cbsAliq: origem.cbsAliq,
+        })
+        .returning({ id: produtos.id, nome: produtos.nome, sku: produtos.sku });
+      const [complemento] = await tx.select().from(produtoTributacoes).where(eq(produtoTributacoes.produtoId, origem.id)).limit(1);
+      if (complemento && complemento.empresaId === empresaId) {
+        await tx.insert(produtoTributacoes).values({ empresaId, produtoId: novo.id, perfilId: complemento.perfilId, dados: complemento.dados });
+      }
+      return { ok: true as const, id: novo.id, nome: novo.nome, sku: novo.sku, origemId: origem.id };
+    });
+    if (!resultado.ok) return resultado;
+    await registrarAuditoria({
+      empresaId,
+      usuario,
+      acao: "produto.duplicar",
+      entidade: "produto",
+      registroId: resultado.id,
+      resumo: `Produto duplicado: ${resultado.nome} (SKU ${resultado.sku})`,
+      alteracoes: { origemId: resultado.origemId },
+    }).catch(() => undefined);
+    revalidar();
+    return { ok: true, id: resultado.id, aviso: `Cópia criada: ${resultado.nome} (SKU ${resultado.sku}). Cadastre o código de barras e o estoque da cópia.` };
+  } catch (e) {
+    return comoErro(e);
+  }
+}
+
 export async function excluirProduto(id: string): Promise<Resultado> {
   try {
     const { empresaId } = await exigirPermissao("cadastros.produtos");

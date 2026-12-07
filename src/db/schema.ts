@@ -101,6 +101,8 @@ export const produtos = pgTable(
     index("nk_produto_empresa_idx").on(t.empresaId),
     index("nk_produto_sku_idx").on(t.sku),
     index("nk_produto_gtin_idx").on(t.gtin),
+    /** Sync do app por delta: (empresa, atualizado_em) evita varrer todo o catálogo da empresa. */
+    index("nk_produto_empresa_atualizado_idx").on(t.empresaId, t.atualizadoEm),
   ],
 );
 
@@ -316,6 +318,8 @@ export const vendas = pgTable(
     index("nk_venda_empresa_idx").on(t.empresaId),
     index("nk_venda_data_idx").on(t.data),
     index("nk_venda_caixa_sessao_idx").on(t.caixaSessaoId),
+    /** Resumo da loja, painel e relatórios por período: (empresa, data). */
+    index("nk_venda_empresa_data_idx").on(t.empresaId, t.data),
   ],
 );
 
@@ -649,6 +653,16 @@ export const pdvConfigs = pgTable("nk_pdv_config", {
 });
 
 export type CaixaQuebraLogRow = typeof caixaQuebraLogs.$inferSelect;
+
+/**
+ * Marca de versão das migrações aditivas do boot (`src/db/migracao.ts`): evita repetir dezenas de
+ * comandos de DDL a cada cold start quando há muitos assinantes usando o sistema ao mesmo tempo.
+ */
+export const manutencao = pgTable("nk_manutencao", {
+  chave: text("chave").primaryKey(),
+  valor: text("valor").notNull(),
+  atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type DevolucaoItem = {
   produtoId: string | null;

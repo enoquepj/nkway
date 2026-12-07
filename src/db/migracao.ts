@@ -4,11 +4,31 @@ import { db } from "@/db";
 let aplicado = false;
 
 /**
+ * Versão das migrações aditivas deste arquivo. SEMPRE que um comando for acrescentado aqui, aumente
+ * esta versão: o boot só roda os comandos quando a versão gravada no banco é diferente desta. Sem
+ * isso, cada instância nova do servidor (cold start) executaria dezenas de comandos de DDL, cada um
+ * com lock na tabela, e o banco ficaria lento com muitos assinantes usando ao mesmo tempo.
+ */
+const VERSAO_MIGRACOES = "2026-12-04-escala-1";
+
+/**
  * Garante de forma idempotente e aditiva as colunas/tabelas novas das Fases 1, 2 e 3
  * sem apagar nenhum dado cadastrado e sem tocar nas tabelas legadas.
  */
 export async function garantirMigracoesNk() {
   if (aplicado) return;
+  let gravada: string | null = null;
+  try {
+    const marca = await db.execute(sql`select valor from nk_manutencao where chave = 'migracoes_nk'`);
+    gravada = (marca.rows[0] as { valor?: string } | undefined)?.valor ?? null;
+  } catch {
+    gravada = null; // a tabela de marca ainda não existe: aplica tudo
+  }
+  if (gravada === VERSAO_MIGRACOES) {
+    aplicado = true;
+    return;
+  }
+  await db.execute(sql`create table if not exists nk_manutencao (chave text primary key, valor text not null, atualizado_em timestamptz not null default now())`);
   await db.execute(sql`
     alter table nk_usuario
       add column if not exists ativo boolean not null default true,
@@ -435,6 +455,12 @@ export async function garantirMigracoesNk() {
   arquivado_motivo text not null default ''
 )`);
   await db.execute(sql`create index if not exists nk_plat_contrato_empresa_idx on nk_plataforma_contrato (empresa_id, created_at)`);
+
+  // Consultas mais usadas por vários assinantes ao mesmo tempo: sync por delta e resumo/painel por período.
+  await db.execute(sql`create index if not exists nk_produto_empresa_atualizado_idx on nk_produto (empresa_id, atualizado_em)`);
+  await db.execute(sql`create index if not exists nk_venda_empresa_data_idx on nk_venda (empresa_id, data)`);
+
+  await db.execute(sql`insert into nk_manutencao (chave, valor) values ('migracoes_nk', ${VERSAO_MIGRACOES}) on conflict (chave) do update set valor = excluded.valor, atualizado_em = now()`);
 
   aplicado = true;
 }

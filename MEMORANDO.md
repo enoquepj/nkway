@@ -1,3 +1,15 @@
+## Duplicar produto + blindagem de escala para vários assinantes (2026-12-04)
+
+**Base publicada:** site `e2e2cb9` ("decisões"); app `298d826` ("qrcodpix").
+
+**1) Duplicar produto (novo).** Botão "Duplicar produto" na lista de Produtos e ação `duplicarProduto` (`src/server/acoes/cadastros.ts`, permissão `cadastros.produtos`): a cópia herda a ficha e os parâmetros fiscais e nasce sem estoque, sem código de barras e com SKU próprio; audita `produto.duplicar`.
+
+**2) Blindagem de escala.** Pool limitado a 5 conexões por instância (ajustável por `NKWAY_POOL_MAX`), com tempo limite de conexão (8 s) e de consulta (20 s); migrações do boot com marca de versão em `nk_manutencao` (não repetem 65 DDL a cada cold start — **aumente `VERSAO_MIGRACOES` ao acrescentar comandos**); índices `nk_produto (empresa_id, atualizado_em)` e `nk_venda (empresa_id, data)`.
+
+**Observado e ainda não tratado:** sync completo carrega todos os produtos e clientes; painel do Dashboard com 7 consultas por carga; sem limite de tentativas por IP em login/cadastro.
+
+**Validação no sandbox (base `e2e2cb9`):** typegen, tsc, build, `build_and_start`, smoke 69/69, E7+E8 32/32, pessoa física 14/14, produtos e escala 6/6, ações 174 chamadas/0 erro 500.
+
 ## Ponto 4 dos pendentes — protótipo Next retirado do app + decisões dos pontos 3, 5 e 6 (2026-12-04)
 
 **Bases publicadas e conferidas:** site `1cda60e` ("home_site"); app `8b4910e` ("home_app").

@@ -1,3 +1,19 @@
+## Duplicar produto + blindagem de escala para vários assinantes (2026-12-04)
+
+**Base publicada:** site `e2e2cb9` ("decisões"); app `298d826` ("qrcodpix").
+
+**1) Duplicar produto (novo):** botão na lista de Produtos e ação `duplicarProduto`; a cópia herda a ficha e os parâmetros fiscais e nasce sem estoque, sem código de barras e com SKU próprio.
+
+**2) Blindagem de escala (o que muda no banco e na conexão):**
+- `src/db/index.ts`: pool com `max` 5 por instância (variável opcional `NKWAY_POOL_MAX`), `idleTimeoutMillis` 10 s, `connectionTimeoutMillis` 8 s e `statement_timeout` 20 s. Com o pooler do Supabase (6543), isso evita estourar o limite de conexões quando muitas instâncias sobem ao mesmo tempo.
+- `src/db/migracao.ts`: nova tabela `nk_manutencao` com a marca de versão das migrações; os 65 comandos de DDL do boot só rodam quando a versão muda. **Ao acrescentar qualquer comando em `migracao.ts`, aumente `VERSAO_MIGRACOES`**, senão ele não será aplicado em produção.
+- Dois índices novos, aditivos: `nk_produto (empresa_id, atualizado_em)` e `nk_venda (empresa_id, data)`.
+- Nada muda em `DATABASE_URL`, Supabase, Vercel, variáveis obrigatórias ou segredos. Nenhuma migração destrutiva.
+
+**Observado e ainda não tratado:** sync completo carrega todos os produtos e clientes; painel do Dashboard com 7 consultas por carga; sem limite de tentativas por IP em login/cadastro.
+
+**Validação no sandbox (base `e2e2cb9`):** typegen, tsc, build, `build_and_start`, smoke 69/69, E7+E8 32/32, pessoa física 14/14, produtos e escala 6/6, ações 174 chamadas/0 erro 500.
+
 ## Ponto 4 dos pendentes — protótipo Next retirado do app + decisões dos pontos 3, 5 e 6 (2026-12-04)
 
 **Bases publicadas e conferidas:** site `1cda60e` ("home_site"); app `8b4910e` ("home_app").

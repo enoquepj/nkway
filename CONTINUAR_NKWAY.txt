@@ -1,3 +1,15 @@
+## Duplicar produto + blindagem de escala para vários assinantes (2026-12-04)
+
+**Base publicada:** site `e2e2cb9` ("decisões"); app `298d826` ("qrcodpix").
+
+**1) Duplicar produto (novo).** Botão "Duplicar produto" na lista de Produtos e ação `duplicarProduto` em `src/server/acoes/cadastros.ts` (permissão `cadastros.produtos`). A cópia herda nome (+ " (cópia)"), categoria, marca, unidade, custo, preço, estoque mínimo, pesável, NCM, CEST, CFOP, CSOSN, alíquotas, localização e os parâmetros fiscais (`nk_produto_tributacao`); nasce com estoque 0, sem código de barras ("SEM GTIN"), sem lote/validade e com SKU próprio (`-COPIA`, `-COPIA-2`…). Audita `produto.duplicar`; produto de outra empresa e perfil sem permissão são recusados.
+
+**2) Blindagem de escala (análise e correções).** (a) `src/db/index.ts`: o pool abria até 10 conexões por instância, sem tempo limite de conexão nem de consulta — agora `max` 5 (ajustável por `NKWAY_POOL_MAX`), `idleTimeoutMillis` 10 s, `connectionTimeoutMillis` 8 s e `statement_timeout` 20 s. (b) `src/db/migracao.ts`: o boot executava 65 comandos de DDL a cada cold start (cada um com lock na tabela) — agora existe uma marca de versão em `nk_manutencao` e os comandos só rodam quando a versão muda (**ao acrescentar qualquer comando neste arquivo, aumente `VERSAO_MIGRACOES`**). (c) Dois índices compostos por empresa: `nk_produto (empresa_id, atualizado_em)` para o sync por delta e `nk_venda (empresa_id, data)` para resumo, painel e relatórios.
+
+**Observado e ainda não tratado (recomendações):** o sync completo carrega todos os produtos e todos os clientes da empresa (pesado em catálogos grandes; avaliar paginação); o painel do Dashboard roda 7 consultas por carga (avaliar cache curto por empresa); não há limite de tentativas por IP em login/cadastro (avaliar rate limit).
+
+**Validação no sandbox (base `e2e2cb9`):** typegen, tsc, build, `build_and_start`, smoke 69/69, E7+E8 32/32, pessoa física 14/14, produtos e escala 6/6, ações 174 chamadas/0 erro 500. Sem migração destrutiva, sem mudança de `package.json` e sem segredo.
+
 ## Ponto 4 dos pendentes — protótipo Next retirado do app + decisões dos pontos 3, 5 e 6 (2026-12-04)
 
 **Bases publicadas e conferidas:** site `1cda60e` ("home_site", com `GET /api/mobile/resumo` no ar: 401 sem token); app `8b4910e` ("home_app").

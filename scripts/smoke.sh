@@ -237,6 +237,12 @@ else
   marca $TABELAS "tabelas de domínio oficiais (CFOP/CST/CSOSN/origem/IBS-CBS) como opções selecionáveis"
   if [[ $TABELAS -ne 0 ]]; then tail -40 /tmp/nk-tabelas-dominio.log; fi
 
+  echo "→ Duplicar produto e blindagem de escala (pool, migrações com marca de versão, índices)"
+  node scripts/testar-produtos-e-escala.mjs > /tmp/nk-produtos-escala.log 2>&1
+  PRODESC=$?
+  marca $PRODESC "duplicar produto (ficha e fiscal, sem estoque e sem GTIN) e escala: pool, boot e índices (6 cenários)"
+  if [[ $PRODESC -ne 0 ]]; then tail -40 /tmp/nk-produtos-escala.log; fi
+
   echo "→ PDV e impressão (vias, logo, cancelados, confissão, 80mm/A4 e Pix estático)"
   node scripts/testar-pdv-impressao.mjs > /tmp/nk-pdv-impressao.log 2>&1
   PDVIMP=$?

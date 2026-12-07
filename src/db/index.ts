@@ -22,6 +22,14 @@ function criar(): { pool: Pool; db: NodePgDatabase } {
       connectionString: databaseUrl,
       // alguns provedores (Neon, Supabase) exigem TLS
       ssl: /sslmode=require|neon\.tech|supabase\.(co|com)/.test(databaseUrl) ? { rejectUnauthorized: false } : undefined,
+      // Vários assinantes ao mesmo tempo: cada instância do servidor abre poucas conexões e as devolve
+      // rápido, para o limite do banco (pooler) não estourar com muitas instâncias ativas.
+      max: Number(process.env.NKWAY_POOL_MAX ?? 5) || 5,
+      idleTimeoutMillis: 10_000,
+      // Sem isto, uma conexão que não responde seguraria a requisição para sempre.
+      connectionTimeoutMillis: 8_000,
+      // Nenhuma consulta pode segurar a conexão indefinidamente: 20 s e o banco devolve a conexão.
+      statement_timeout: 20_000,
     });
   if (process.env.NODE_ENV !== "production") globalForDb.__arenaNextJsPostgresqlPool = pool;
   return { pool, db: drizzle(pool) };

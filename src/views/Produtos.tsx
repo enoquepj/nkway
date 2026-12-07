@@ -31,6 +31,7 @@ import { ROTULO_SITUACAO, UNIDADES_LISTA, moeda, num, round2, soDigitos, validar
 import {
   alternarProduto,
   aplicarManutencaoPrecos,
+  duplicarProduto,
   excluirProduto,
   salvarProduto,
   type ProdutoInput,
@@ -276,6 +277,17 @@ export function ProdutosView({
       render: (p) => (
         <div className="flex justify-end gap-1">
           {podeFiscal && <Link href={`/config/fiscal/produtos?produto=${encodeURIComponent(p.id)}`} title="Parametrizar impostos" aria-label={`Parametrizar impostos de ${p.nome}`} className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-way-700"><Icon name="documento" className="size-4" /></Link>}
+          <button
+            type="button"
+            title="Duplicar produto"
+            onClick={async () => {
+              const r = await duplicarProduto(p.id);
+              toast(r.ok ? (r.aviso ?? "Produto duplicado.") : r.erro, r.ok ? "ok" : "erro");
+            }}
+            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+          >
+            <Icon name="copiar" className="size-4" />
+          </button>
           <button type="button" title="Editar" onClick={() => { setEditando({ ...p }); setPerfilSel(complementos[p.id]?.perfilId ?? ""); setSobrescreverNcmCest(false); }} className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800">
             <Icon name="etiqueta" className="size-4" />
           </button>
