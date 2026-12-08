@@ -17,7 +17,7 @@ import { registrarAuditoria } from "@/server/auditoria";
 
 const uuidValido = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
-export type Resultado = { ok: true; id?: string; aviso?: string } | { ok: false; erro: string };
+export type Resultado = { ok: true; id?: string; sku?: string; nome?: string; aviso?: string } | { ok: false; erro: string };
 
 const revalidar = () => {
   ["/produtos", "/clientes", "/", "/pdv", "/estoque"].forEach((p) => revalidatePath(p));
@@ -51,6 +51,36 @@ export type ProdutoInput = {
   icmsAliq: number;
 };
 
+type ExecutorProduto = Pick<typeof db, "select" | "execute">;
+
+/**
+ * Gera o próximo código interno (SKU) numérico e sequencial da empresa ("1", "2", "3"...).
+ * Protegido por lock transacional por empresa para nunca repetir mesmo em cadastros simultâneos.
+ */
+export async function proximoCodigoInternoProduto(tx: ExecutorProduto, empresaId: string): Promise<string> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`nkway-produto-sku:${empresaId}`}))`);
+  const r = await tx.execute<{ max_num: string }>(sql`
+    select coalesce(
+      max(case when ${produtos.sku} ~ '^[0-9]{1,15}$' then (${produtos.sku})::bigint else 0 end),
+      0
+    )::text as max_num
+    from ${produtos}
+    where ${produtos.empresaId} = ${empresaId}
+  `);
+  let proximo = BigInt(r.rows[0]?.max_num ?? "0") + BigInt(1);
+  for (let tentativas = 0; tentativas < 100; tentativas++) {
+    const candidato = String(proximo);
+    const [existe] = await tx
+      .select({ id: produtos.id })
+      .from(produtos)
+      .where(and(eq(produtos.empresaId, empresaId), eq(produtos.sku, candidato)))
+      .limit(1);
+    if (!existe) return candidato;
+    proximo += BigInt(1);
+  }
+  return String(proximo);
+}
+
 export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
   try {
     const { empresaId, empresa, usuario } = await exigirPermissao("cadastros.produtos");
@@ -81,18 +111,28 @@ export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
         )).limit(1);
         if (duplicado) return { ok: false as const, erro: "Já existe produto com este GTIN." };
       }
+      const cfopBruto = texto(input.cfop).replace(/[.\s-]/g, "");
+      if (cfopBruto && !/^\d{4}$/.test(cfopBruto)) {
+        return { ok: false as const, erro: "CFOP deve conter exatamente 4 dígitos numéricos." };
+      }
+      const csosnBruto = texto(input.csosn).replace(/[.\s-]/g, "");
+      if (csosnBruto && !/^\d{2,3}$/.test(csosnBruto)) {
+        return { ok: false as const, erro: "CSOSN/CST deve conter 2 ou 3 dígitos numéricos." };
+      }
       if (!input.id) {
         const limite = planoById(empresa.plano).limiteProdutos;
         const [qtd] = await tx.select({ n: sql<string>`count(*)` }).from(produtos).where(and(eq(produtos.empresaId, empresaId), eq(produtos.ativo, true)));
         if (Number(qtd?.n ?? 0) >= limite) return { ok: false as const, erro: `Plano ${planoById(empresa.plano).nome} permite ${limite} produtos ativos. Faça upgrade em Configurações → Assinatura.` };
       }
+      // Código interno (sku) é numérico, único por empresa (key) e imutável após criado.
+      const skuFixo = atual && atual.sku && atual.sku.trim() ? atual.sku : await proximoCodigoInternoProduto(tx, empresaId);
       const valores = {
-        nome: nome.toUpperCase(), sku: texto(input.sku).trim(), gtin: texto(input.gtin).trim() || "SEM GTIN",
+        nome: nome.toUpperCase(), sku: skuFixo, gtin: texto(input.gtin).trim() || "SEM GTIN",
         categoria: texto(input.categoria).trim() || "Geral", marca: texto(input.marca).trim(), unidade: input.unidade,
         custo: round2(input.custo), preco: round2(input.preco), estoqueMin: Math.max(0, input.estoqueMin),
         pesavel: input.pesavel, ativo: input.ativo, ncm, cest,
-        cfop: texto(input.cfop).replace(/\D/g, "").slice(0, 4) || "5102",
-        csosn: texto(input.csosn).trim() || "102", icmsAliq: round2(input.icmsAliq), atualizadoEm: new Date(),
+        cfop: cfopBruto || "5102",
+        csosn: csosnBruto || "102", icmsAliq: round2(input.icmsAliq), atualizadoEm: new Date(),
       };
       let id: string;
       if (atual) {
@@ -223,13 +263,7 @@ export async function duplicarProduto(id: string): Promise<Resultado> {
     const resultado = await db.transaction(async (tx) => {
       const [origem] = await tx.select().from(produtos).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId))).limit(1);
       if (!origem) return { ok: false as const, erro: "Produto não encontrado nesta empresa." };
-      const base = (origem.sku || "SEM-SKU").slice(0, 40);
-      let sku = `${base}-COPIA`;
-      for (let n = 2; n <= 50; n++) {
-        const [existe] = await tx.select({ id: produtos.id }).from(produtos).where(and(eq(produtos.empresaId, empresaId), eq(produtos.sku, sku))).limit(1);
-        if (!existe) break;
-        sku = `${base}-COPIA-${n}`;
-      }
+      const sku = await proximoCodigoInternoProduto(tx, empresaId);
       const [novo] = await tx
         .insert(produtos)
         .values({
@@ -277,7 +311,7 @@ export async function duplicarProduto(id: string): Promise<Resultado> {
       alteracoes: { origemId: resultado.origemId },
     }).catch(() => undefined);
     revalidar();
-    return { ok: true, id: resultado.id, aviso: `Cópia criada: ${resultado.nome} (SKU ${resultado.sku}). Cadastre o código de barras e o estoque da cópia.` };
+    return { ok: true, id: resultado.id, sku: resultado.sku, nome: resultado.nome, aviso: `Cópia criada: ${resultado.nome} (SKU ${resultado.sku}). Cadastre o código de barras e o estoque da cópia.` };
   } catch (e) {
     return comoErro(e);
   }

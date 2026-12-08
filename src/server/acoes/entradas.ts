@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { contas, entradas, fornecedores, movimentos, produtos, type EntradaItem } from "@/db/schema";
 import { hojeISO, round2, somaDias } from "@/lib/dominio";
 import { notaPorChaveDemo, parseNfeXml, type NfeXml } from "@/lib/xmlNfe";
+import { proximoCodigoInternoProduto } from "@/server/acoes/cadastros";
 import { comoErro, exigirPermissao, texto, corpo } from "@/server/tenant";
 
 export type Resultado = { ok: true; id?: string; aviso?: string } | { ok: false; erro: string };
@@ -236,12 +237,13 @@ export async function lancarEntrada(entradaId: string): Promise<Resultado> {
       let produtoId = item.produtoId;
       let nome = item.nome;
       if (!produtoId) {
+        const skuGerado = await db.transaction((tx) => proximoCodigoInternoProduto(tx, empresaId));
         const [novo] = await db
           .insert(produtos)
           .values({
             empresaId,
             nome: item.nome.toUpperCase(),
-            sku: item.sku || `auto${Date.now().toString().slice(-5)}${criados}`,
+            sku: skuGerado,
             gtin: item.gtin && item.gtin !== "SEM GTIN" ? item.gtin : "SEM GTIN",
             categoria: "Entrada de nota",
             marca: "",

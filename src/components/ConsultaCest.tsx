@@ -91,7 +91,7 @@ export function ConsultaCest({ valor, ncm, aoMudar, podeGerenciar, disabled = fa
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div className="min-w-44 flex-1">
           <label htmlFor={`${id}-valor`} className="mb-1 block text-[11.5px] font-semibold text-ink-600">CEST no formulário · 7 dígitos</label>
-          <input id={`${id}-valor`} value={valor} onChange={(e) => { aoMudar(e.target.value, "manual"); setAviso("Preenchimento informado pelo usuário; o CEST não foi certificado pelo sistema."); }} disabled={disabled} inputMode="numeric" maxLength={12} placeholder="03.002.00 (opcional)" aria-describedby={`${id}-orientacao`} className="w-full rounded-md border border-ink-200 bg-white px-3 py-2 font-mono text-xs text-ink-800 outline-none focus:border-way-500 focus:ring-2 focus:ring-way-100 disabled:opacity-60" />
+          <input id={`${id}-valor`} value={valor} onChange={(e) => { aoMudar(e.target.value.replace(/\D/g, "").slice(0, 7), "manual"); setAviso("Preenchimento informado pelo usuário; o CEST não foi certificado pelo sistema."); }} disabled={disabled} inputMode="numeric" pattern="[0-9]*" maxLength={7} placeholder="0300200 (opcional)" aria-describedby={`${id}-orientacao`} className="w-full rounded-md border border-ink-200 bg-white px-3 py-2 font-mono text-xs text-ink-800 outline-none focus:border-way-500 focus:ring-2 focus:ring-way-100 disabled:opacity-60" />
         </div>
         <button type="button" disabled={disabled} onClick={sugerirPeloNcm} className="rounded-md border border-ink-200 bg-white px-3 py-2 text-[12px] font-semibold text-ink-700 hover:bg-ink-50 focus-visible:outline-2 focus-visible:outline-way-600 disabled:opacity-60">
           Sugerir pelo NCM
@@ -153,8 +153,8 @@ export function ConsultaCest({ valor, ncm, aoMudar, podeGerenciar, disabled = fa
             <div className="space-y-2 rounded-lg border border-dashed border-ink-200 bg-white p-3">
               <p className="text-[11.5px] font-semibold text-ink-700">Nova/atualização de referência local (auditada; nunca aplicada automaticamente)</p>
               <div className="grid gap-2 sm:grid-cols-2">
-                <input value={form.cest} onChange={(e) => setForm({ ...form, cest: e.target.value })} placeholder="CEST 7 dígitos" maxLength={12} inputMode="numeric" className="rounded-md border border-ink-200 px-3 py-2 font-mono text-xs" />
-                <input value={form.ncm} onChange={(e) => setForm({ ...form, ncm: e.target.value })} placeholder="NCMs relacionados (espaço)" maxLength={200} className="rounded-md border border-ink-200 px-3 py-2 font-mono text-xs" />
+                <input value={form.cest} onChange={(e) => setForm({ ...form, cest: e.target.value.replace(/\D/g, "").slice(0, 7) })} placeholder="CEST 7 dígitos" maxLength={7} inputMode="numeric" pattern="[0-9]*" className="rounded-md border border-ink-200 px-3 py-2 font-mono text-xs" />
+                <input value={form.ncm} onChange={(e) => setForm({ ...form, ncm: e.target.value.replace(/[^\d\s]/g, "") })} placeholder="NCMs relacionados (espaço)" maxLength={200} inputMode="numeric" className="rounded-md border border-ink-200 px-3 py-2 font-mono text-xs" />
                 <input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} placeholder="Descrição do item" maxLength={300} className="rounded-md border border-ink-200 px-3 py-2 text-xs sm:col-span-2" />
                 <input value={form.fonte} onChange={(e) => setForm({ ...form, fonte: e.target.value })} placeholder="Fonte declarada (ex.: CONFAZ Conv. 142/2018)" maxLength={120} className="rounded-md border border-ink-200 px-3 py-2 text-xs" />
                 <input value={form.ato} onChange={(e) => setForm({ ...form, ato: e.target.value })} placeholder="Ato (ex.: Convênio ICMS 142/2018)" maxLength={120} className="rounded-md border border-ink-200 px-3 py-2 text-xs" />

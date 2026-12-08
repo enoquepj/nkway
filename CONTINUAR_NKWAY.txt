@@ -1,3 +1,22 @@
+## Cadastro de produtos (5 correções) + Conformidade fiscal DANFE/NFC-e e Reforma 2027 — 2026-12-08
+
+**Base publicada:** site `2686329` ("ataul_fiscal"); app `fc039ac` ("Qrcod_completo").
+
+**Feito no site (pacote `downloads/e7-e8/`, base `2686329`, 21 arquivos):**
+- **1. Código interno (`sku`) automático, numérico, chave única e imutável:** `proximoCodigoInternoProduto(tx, empresaId)` em `src/server/acoes/cadastros.ts` gera no servidor o próximo número inteiro positivo sequencial da empresa (`"1"`, `"2"`, `"3"`…), protegido por trava transacional (`pg_advisory_xact_lock`) e conferência de unicidade. Usado em `salvarProduto` (novo), `duplicarProduto` e `lancarEntrada` (`src/server/acoes/entradas.ts`). Na edição de produto já existente, o servidor preserva o `sku` original travado e a tela (`src/views/Produtos.tsx`) mantém o campo **"Código interno (chave)"** bloqueado (`disabled`/`readOnly`).
+- **2. Margem e Markup recalculados automaticamente ao informar custo e preço de venda (`src/views/Produtos.tsx`):** ao informar ou alterar o Custo (R$) ou o Preço de venda (R$), o Markup (%), a Margem atual (%) e o Lucro unitário (R$) são recalculados imediatamente em tela; ao abrir produto para editar ou duplicar, o campo Markup (%) já inicia com o percentual real do produto.
+- **3. Duplicar produto já abre a tela de edição (`src/server/acoes/cadastros.ts` e `src/views/Produtos.tsx`):** `duplicarProduto` devolve `id`, `sku` (numérico) e `nome` da cópia recém-criada, e o clique em "Duplicar produto" abre imediatamente o modal **"Editar produto"** carregado com a cópia para alterar os dados divergentes.
+- **4. Estoque atual editável no cadastro e na alteração (`src/views/Produtos.tsx`):** removido o `disabled={!!editando.id}` do campo "Estoque atual"; agora o saldo pode ser informado no cadastro novo e alterado na edição (gravando automaticamente o movimento de ajuste no kardex).
+- **5. Campos NCM e códigos fiscais restritos ao tamanho e tipo de caractere oficial (`src/components/ConsultaNcm.tsx`, `src/components/ConsultaCest.tsx`, `src/components/CamposTributarios.tsx`, `src/views/TributacaoProdutos.tsx`, `src/views/Produtos.tsx` e `src/server/acoes/cadastros.ts`):** NCM aceita apenas dígitos até 8 caracteres; CEST apenas dígitos até 7; CFOP apenas dígitos até 4; CSOSN/CST apenas dígitos até 3 (ou conforme `TIPOS_CODIGO_FISCAL`: 2 ou 3 dígitos); `cClassTrib` apenas dígitos até 6; GTIN até 14 dígitos (ou `"SEM GTIN"`); benefício fiscal apenas alfanumérico maiúsculo até 16 caracteres.
+- **6. Conformidade fiscal DANFE A4 / NFC-e 80 mm e Reforma Tributária 2026–2033:**
+  - `src/lib/qrNfce.ts` (novo, puro) + `src/lib/danfe.ts`: QR Code oficial da NFC-e versão 2 (MOC/SVRS) com URL oficial de consulta das 27 UFs, 7 campos separados por `|` (`chave|2|tpAmb|diaEmissao|vNF|digest|idCSC`) e digest SHA-1 de 40 caracteres hexadecimais sobre a chave e o CSC.
+  - `src/lib/qrcode.ts`: suporte ampliado das versões 1–6 para 1–9 (até 230 bytes em nível L), permitindo desenhar URLs completas de QR Code da NFC-e e códigos Pix longos sem estourar o limite de 134 bytes.
+  - `src/server/dados.ts`, `src/views/Documentos.tsx`, `src/lib/operacoesPdv.ts`, `src/lib/danfe.ts` e `src/components/Impressao.tsx`: itens carregados em `/documentos` e na reimpressão (F3) agora recebem `ncm`, `cfop`, `csosn`, alíquotas (`icmsAliq`, `pisAliq`, `cofinsAliq`, `ibsAliq`, `cbsAliq`), `cstIbsCbs` e `classTrib` do cadastro/parametrização do produto; o DANFE A4 exibe `cClassTrib` por item e respeita o `ambiente` real do documento.
+  - `src/lib/reformaTributaria.ts` (novo, puro) + `src/lib/emissorFiscal.ts`: régua 2026–2033 da LC 214/2025 (2026 teste 0,1%/0,9%; 2027 CBS cheia + Imposto Seletivo e substituição de PIS/COFINS; 2029–2032 transição gradual do IBS; 2033 sistema novo) e alertas `NKWAY-REFORMA-*` na pré-validação fiscal.
+- **Nota Asaas Sandbox:** conferido na documentação oficial do Asaas (`docs.asaas.com/docs/approval-of-accounts`) que o CPF e a data `01/01/1990` exibidos na aba *Meu Usuário* do Sandbox são dados simulados gerados automaticamente pelo próprio Asaas para aprovação imediata no ambiente de testes.
+
+**Validação no sandbox (base `2686329`):** typegen, tsc, build, `build_and_start`, smoke 70/70, produtos e escala 8/8, documentos fiscais 8/8, tabelas fiscais 19/19, NCM 85/85, CEST 28/28, ações 174 chamadas/0 erro 500.
+
 ## Documentos fiscais: tributos por item, Total do IBS/CBS/IS e CRT (NT 2026.010) — 2026-12-04
 
 **Base publicada:** site `89efffa` ("Duplicar_prondutos_Escala"); app `298d826` ("qrcodpix").

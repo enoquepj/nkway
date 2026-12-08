@@ -182,13 +182,14 @@ function penalti(m: Matriz): number {
 
 /* ------------------------------------------------------- montagem do símbolo */
 function escolherVersao(bytes: number, nivel: Nivel): number {
-  // versões 1 a 6: é o intervalo em que a reserva de módulos fecha exatamente com a
-  // capacidade da tabela (as demais ficam com folga e desalinham leitores reais)
-  for (let v = 1; v <= 6; v++) {
+  // Versões 1 a 9 (modo byte com contador de 8 bits): até 230 bytes em nível L e 180 bytes em nível M.
+  const MAX_VERSAO = 9;
+  for (let v = 1; v <= Math.min(MAX_VERSAO, TABELA[nivel].length); v++) {
     const cfg = TABELA[nivel][v - 1];
     if (bytes <= totalDe(cfg) - 2) return v; // modo + contador ocupam 12 bits (2 codewords)
   }
-  throw new Error(`Conteúdo de ${bytes} bytes não cabe no QR Code (máximo de 134 bytes).`);
+  const maior = totalDe(TABELA[nivel][MAX_VERSAO - 1]) - 2;
+  throw new Error(`Conteúdo de ${bytes} bytes não cabe no QR Code (máximo de ${maior} bytes).`);
 }
 
 function codewordsDe(texto: string, versao: number, nivel: Nivel): number[] {

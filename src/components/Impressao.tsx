@@ -408,6 +408,7 @@ function DanfeA4({
                 {((i.ibsAliq ?? 0) > 0 || (i.cbsAliq ?? 0) > 0) && (
                   <span className="block text-[7.5px] text-ink-500">
                     Base {moeda(i.total)} · IBS UF {num(i.ibsAliq ?? 0, 2)}% {moeda(round2((i.total * (i.ibsAliq ?? 0)) / 100))} · CBS {num(i.cbsAliq ?? 0, 2)}% {moeda(round2((i.total * (i.cbsAliq ?? 0)) / 100))}
+                    {i.classTrib ? ` · cClassTrib ${i.classTrib}` : ""}
                   </span>
                 )}
                 {cfg.imprimirDescontoAcrescimoItens && ((i.desconto ?? 0) > 0 || (i.acrescimo ?? 0) > 0) && (

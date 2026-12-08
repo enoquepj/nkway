@@ -4,6 +4,7 @@
  * e DAMDFE em A4. Tudo é só cálculo e texto — a renderização fica em Impressao.tsx.
  */
 import { FORMAS_PAGAMENTO, round2, soDigitos, tributosEstimados } from "@/lib/dominio";
+import { montarQrNfce, sha1, urlConsultaNfce } from "@/lib/qrNfce";
 import { crtSugeridoParaRegime } from "@/lib/tributacao";
 import type { ProdutoRow } from "@/db/schema";
 
@@ -34,6 +35,8 @@ export type ItemDanfe = {
   cofinsAliq?: number;
   ibsAliq?: number;
   cbsAliq?: number;
+  cstIbsCbs?: string;
+  classTrib?: string;
   /** Etapa 1 PDV/impressão: desconto/acréscimo do item (opcional, só exibe se > 0). */
   desconto?: number;
   acrescimo?: number;
@@ -69,27 +72,29 @@ export const rotuloFormaImpresso = (f: string) =>
 /** chave formatada em blocos de 4 (leitura humana) */
 export const chaveBlocos = (c: string | null | undefined) => (soDigitos(c ?? "").replace(/(.{4})/g, "$1 ").trim());
 
-/** texto do QR Code no padrão de consulta pública da NFC-e (2.0 simplificado) */
-export function payloadQrNfce(doc: DocFiscal, emit: Emitente, cscId: string): string {
+/**
+ * Texto do QR Code no padrão oficial da NFC-e v2 (MOC/SVRS):
+ * URL da UF + "?p=" + chave(44)|2|tpAmb|diaEmissao(2)|vNF|digest(SHA-1 40 hex)|idCSC
+ */
+export function payloadQrNfce(doc: DocFiscal, emit: Emitente, cscId: string, cscToken?: string): string {
   const chave = soDigitos(doc.chave ?? "");
-  if (!chave) return "";
-  const totais = doc.total.toFixed(2);
-  const digest = Buffer.from(`${chave}|${totais}|${emit.cnpj}`, "utf8")
-    .toString("base64")
-    .replace(/=+$/, "")
-    .slice(0, 56);
-  const pedacos = [
+  if (chave.length !== 44) return "";
+  const oficial = montarQrNfce({
     chave,
-    "2",
-    String(doc.ambiente),
-    soDigitos(emit.ie) || "ISENTO",
-    totais,
-    digest,
-    "1",
-    cscId || "00000000",
-  ];
-  const url = `https://dfe-nkway.com.br/consulta?p=${pedacos.join("|")}`;
-  return url.length <= 134 ? url : `${url.slice(0, 131)}...`;
+    ambiente: doc.ambiente === 1 ? 1 : 2,
+    emissao: doc.autorizadaEm || doc.data || new Date().toISOString(),
+    valorTotal: Math.max(0.01, Number(doc.total) || 0.01),
+    cscId: cscId || "1",
+    cscToken: cscToken || `HOMOLOG-${soDigitos(emit.cnpj) || "NKWAY"}`,
+    uf: emit.uf || "RO",
+  });
+  if (oficial.ok) return oficial.url;
+  const baseUrl = urlConsultaNfce(emit.uf || "RO") ?? "https://www.nfce.sefin.ro.gov.br/consultaNFCe/qrcode";
+  const idCsc = soDigitos(cscId).replace(/^0+/, "") || "1";
+  const vNF = Math.max(0.01, Number(doc.total) || 0.01).toFixed(2);
+  const tpAmb = doc.ambiente === 1 ? "1" : "2";
+  const digest = sha1(`${chave}2${tpAmb}01${vNF}${idCsc}`);
+  return `${baseUrl}?p=${[chave, "2", tpAmb, "01", vNF, digest, idCsc].join("|")}`;
 }
 
 /**

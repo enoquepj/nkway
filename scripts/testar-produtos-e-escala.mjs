@@ -55,12 +55,13 @@ try {
     .returning();
   await db.insert(s.produtoTributacoes).values({ empresaId: A, produtoId: origem.id, perfilId: null, dados: { cfop: "5102", csosn: "102", tipoIcms: "csosn" } });
 
-  await caso("duplicar: mesma ficha e mesmos parâmetros fiscais, sem estoque, sem GTIN e com SKU próprio", async () => {
+  await caso("duplicar: mesma ficha e mesmos parâmetros fiscais, sem estoque, sem GTIN e com código interno numérico próprio", async () => {
     const r = await acoes.duplicarProduto(origem.id);
     assert.equal(r.ok, true, r.erro);
     const [copia] = await db.select().from(s.produtos).where(eq(s.produtos.id, r.id));
     assert.equal(copia.nome, "Arroz Tipo 1 (cópia)");
-    assert.equal(copia.sku, "ARROZ-1-COPIA");
+    assert.equal(copia.sku, "1");
+    assert.match(copia.sku, /^[0-9]+$/);
     assert.equal(copia.gtin, "SEM GTIN");
     assert.equal(copia.estoque, 0);
     assert.equal(copia.lote, "");
@@ -88,11 +89,118 @@ try {
     assert.equal(depois.gtin, "7891234567895");
   });
 
-  await caso("duplicar de novo: outro SKU, sem colidir com a cópia anterior", async () => {
+  await caso("duplicar de novo: código interno numérico sequencial e único, devolvendo id, sku e nome para abrir a edição", async () => {
     const r = await acoes.duplicarProduto(origem.id);
     assert.equal(r.ok, true, r.erro);
+    assert.equal(r.sku, "2");
+    assert.equal(r.nome, "Arroz Tipo 1 (cópia)");
     const [copia] = await db.select().from(s.produtos).where(eq(s.produtos.id, r.id));
-    assert.equal(copia.sku, "ARROZ-1-COPIA-2");
+    assert.equal(copia.sku, "2");
+  });
+
+  await caso("cadastro novo: código interno numérico automático e imutável na edição (chave única)", async () => {
+    const novo = await acoes.salvarProduto({
+      nome: "Feijão Carioca 1KG",
+      sku: "TEXTO-IGNORADO",
+      gtin: "SEM GTIN",
+      categoria: "Mercearia",
+      marca: "Boa",
+      unidade: "KG",
+      custo: 5,
+      preco: 8.5,
+      estoque: 10,
+      estoqueMin: 2,
+      pesavel: false,
+      ativo: true,
+      ncm: "07133399",
+      cfop: "5102",
+      csosn: "102",
+      icmsAliq: 7,
+    });
+    assert.equal(novo.ok, true, novo.erro);
+    const [criado] = await db.select().from(s.produtos).where(eq(s.produtos.id, novo.id));
+    assert.equal(criado.sku, "3");
+    assert.match(criado.sku, /^[0-9]+$/);
+    // tentar alterar o código interno na edição: deve manter o código original imutável ("3")
+    const editado = await acoes.salvarProduto({
+      id: criado.id,
+      nome: "Feijão Carioca 1KG Especial",
+      sku: "999999",
+      gtin: "SEM GTIN",
+      categoria: "Mercearia",
+      marca: "Boa",
+      unidade: "KG",
+      custo: 5.5,
+      preco: 9.2,
+      estoque: 12,
+      estoqueMin: 2,
+      pesavel: false,
+      ativo: true,
+      ncm: "07133399",
+      cfop: "5102",
+      csosn: "102",
+      icmsAliq: 7,
+    });
+    assert.equal(editado.ok, true, editado.erro);
+    const [aposEdicao] = await db.select().from(s.produtos).where(eq(s.produtos.id, criado.id));
+    assert.equal(aposEdicao.sku, "3", "código interno é chave imutável e não pode ser alterado na edição");
+    assert.equal(aposEdicao.nome, "FEIJÃO CARIOCA 1KG ESPECIAL");
+    assert.equal(Number(aposEdicao.estoque), 12, "estoque pode ser editado tanto no cadastro quanto na alteração");
+    // CFOP e CSOSN/CST fora do tamanho/tipo oficial são recusados no servidor
+    const cfopInvalido = await acoes.salvarProduto({
+      id: criado.id,
+      nome: "Feijão Carioca 1KG Especial",
+      sku: "3",
+      gtin: "SEM GTIN",
+      categoria: "Mercearia",
+      marca: "Boa",
+      unidade: "KG",
+      custo: 5.5,
+      preco: 9.2,
+      estoque: 12,
+      estoqueMin: 2,
+      pesavel: false,
+      ativo: true,
+      ncm: "07133399",
+      cfop: "51A",
+      csosn: "102",
+      icmsAliq: 7,
+    });
+    assert.equal(cfopInvalido.ok, false);
+    assert.match(cfopInvalido.erro, /CFOP.*4 dígitos/i);
+    const csosnInvalido = await acoes.salvarProduto({
+      id: criado.id,
+      nome: "Feijão Carioca 1KG Especial",
+      sku: "3",
+      gtin: "SEM GTIN",
+      categoria: "Mercearia",
+      marca: "Boa",
+      unidade: "KG",
+      custo: 5.5,
+      preco: 9.2,
+      estoque: 12,
+      estoqueMin: 2,
+      pesavel: false,
+      ativo: true,
+      ncm: "07133399",
+      cfop: "5102",
+      csosn: "1",
+      icmsAliq: 7,
+    });
+    assert.equal(csosnInvalido.ok, false);
+    assert.match(csosnInvalido.erro, /CSOSN\/CST.*2 ou 3 dígitos/i);
+  });
+
+  await caso("tela de produtos: margem/markup reativos, duplicar abre edição, estoque editável e máscaras fiscais", async () => {
+    const view = fs.readFileSync("src/views/Produtos.tsx", "utf8");
+    const ncmComp = fs.readFileSync("src/components/ConsultaNcm.tsx", "utf8");
+    const cestComp = fs.readFileSync("src/components/ConsultaCest.tsx", "utf8");
+    assert.doesNotMatch(view, /disabled=\{!!editando\.id\}/, "campo estoque não deve ficar desabilitado na edição");
+    assert.match(view, /duplicarProduto\(p\.id\)[\s\S]{0,600}setEditando\(\{/, "duplicar produto abre imediatamente o modal de edição");
+    assert.match(view, /novoPreco[\s\S]{0,250}setMarkupSugerido/, "alterar o preço de venda recalcula o markup");
+    assert.match(view, /novoCusto[\s\S]{0,350}setMarkupSugerido/, "alterar o custo recalcula o markup");
+    assert.match(ncmComp, /maxLength=\{8\}/, "NCM limitado a 8 dígitos");
+    assert.match(cestComp, /maxLength=\{7\}/, "CEST limitado a 7 dígitos");
   });
 
   await caso("isolamento e permissão: produto de outra empresa e perfil sem acesso são recusados", async () => {

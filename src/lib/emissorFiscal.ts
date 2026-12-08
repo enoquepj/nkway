@@ -16,6 +16,7 @@ import {
   validarGtin,
 } from "@/lib/dominio";
 import { CST_ICMS_FISCAIS, validarParametrosTributarios, validarRegimeTributario, type ParametrosTributarios } from "@/lib/tributacao";
+import { conferirAliquotasDaFase } from "@/lib/reformaTributaria";
 
 export type ProvedorEmissorFiscal = "local" | "focusnfe" | "nuvemfiscal" | "webhook_custom";
 
@@ -310,6 +311,20 @@ export function diagnosticarPreValidacaoFiscal(input: InsumoPreValidacaoFiscal):
       "pag.detPag",
       `Soma dos pagamentos (R$ ${somaPag.toFixed(2)}) é inferior ao total da nota (R$ ${input.totais.total.toFixed(2)}).`,
     );
+  }
+
+  for (const aviso of conferirAliquotasDaFase(
+    {
+      ibsAliq: Math.max(0, ...input.itens.map((i) => Number(i.ibsAliq ?? 0))),
+      cbsAliq: Math.max(0, ...input.itens.map((i) => Number(i.cbsAliq ?? 0))),
+      pisAliq: Math.max(0, ...input.itens.map((i) => Number(i.pisAliq ?? 0))),
+      cofinsAliq: Math.max(0, ...input.itens.map((i) => Number(i.cofinsAliq ?? 0))),
+    },
+    new Date().getFullYear(),
+  )) {
+    if (!alertas.some((a) => a.codigoSefaz === aviso.codigo)) {
+      add(aviso.codigo, "alerta", "tributacao.reforma", aviso.mensagem);
+    }
   }
 
   return {

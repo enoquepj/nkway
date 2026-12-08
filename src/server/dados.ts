@@ -302,6 +302,16 @@ export type VendaDto = {
     precoUnit: number;
     total: number;
     unidade: string | null;
+    ncm?: string;
+    cfop?: string;
+    csosn?: string;
+    icmsAliq?: number;
+    pisAliq?: number;
+    cofinsAliq?: number;
+    ibsAliq?: number;
+    cbsAliq?: number;
+    cstIbsCbs?: string;
+    classTrib?: string;
   }[];
   eventos: { id: string; tipo: string; sequencia: number; descricao: string; protocolo: string; em: string }[];
 };
@@ -460,6 +470,15 @@ export async function listarVendas(empresaId: string, filtro?: FiltroListarVenda
 
   const ids = linhas.map((l) => l.id);
   const itens = ids.length ? await db.select().from(vendaItens).where(inArray(vendaItens.vendaId, ids)) : [];
+  const prodIds = [...new Set(itens.map((i) => i.produtoId).filter((x): x is string => Boolean(x)))];
+  const [prodsRows, complRows] = prodIds.length
+    ? await Promise.all([
+        db.select().from(produtos).where(and(eq(produtos.empresaId, empresaId), inArray(produtos.id, prodIds))),
+        db.select().from(produtoTributacoes).where(and(eq(produtoTributacoes.empresaId, empresaId), inArray(produtoTributacoes.produtoId, prodIds))),
+      ])
+    : [[], []];
+  const prodPorId = new Map(prodsRows.map((p) => [p.id, p]));
+  const complPorProd = new Map(complRows.map((c) => [c.produtoId, lerParametros(c.dados)]));
   const evs = ids.length
     ? await db
         .select()
@@ -519,15 +538,31 @@ export async function listarVendas(empresaId: string, filtro?: FiltroListarVenda
     data: v.data ? new Date(v.data).toISOString() : "",
     itens: itens
       .filter((i) => i.vendaId === v.id)
-      .map((i) => ({
-        produtoId: i.produtoId,
-        gtin: i.gtin,
-        nome: i.nome,
-        qtd: N(i.qtd, 3),
-        precoUnit: N(i.precoUnit, 4),
-        total: N(i.total),
-        unidade: i.unidade,
-      })),
+      .map((i) => {
+        const p = i.produtoId ? prodPorId.get(i.produtoId) : undefined;
+        const compl = i.produtoId ? complPorProd.get(i.produtoId) : undefined;
+        return {
+          produtoId: i.produtoId,
+          gtin: i.gtin,
+          nome: i.nome,
+          qtd: N(i.qtd, 3),
+          precoUnit: N(i.precoUnit, 4),
+          total: N(i.total),
+          unidade: i.unidade,
+          ...(p ? {
+            ncm: p.ncm,
+            cfop: p.cfop,
+            csosn: compl?.tipoIcms === "cst" && compl.cstIcms ? compl.cstIcms : p.csosn,
+            icmsAliq: N(p.icmsAliq),
+            pisAliq: N(p.pisAliq),
+            cofinsAliq: N(p.cofinsAliq),
+            ibsAliq: N(p.ibsAliq),
+            cbsAliq: N(p.cbsAliq),
+          } : {}),
+          ...(compl?.cstIbsCbs ? { cstIbsCbs: compl.cstIbsCbs } : {}),
+          ...(compl?.classTrib ? { classTrib: compl.classTrib } : {}),
+        };
+      }),
   }));
 }
 

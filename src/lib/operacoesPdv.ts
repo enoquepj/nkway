@@ -49,12 +49,17 @@ export type ItemReciboTermicoPdv = {
   /** Etapa 1 PDV/impressão: desconto/acréscimo do item (opcional, só exibe se > 0). */
   desconto?: number;
   acrescimo?: number;
-  /** Alíquotas do produto (vêm do cadastro) para o cupom e o DANFE exibirem os tributos do item. */
+  /** Classificação e alíquotas do produto para o cupom e o DANFE exibirem os tributos do item. */
+  ncm?: string;
+  cfop?: string;
+  csosn?: string;
   icmsAliq?: number;
   pisAliq?: number;
   cofinsAliq?: number;
   ibsAliq?: number;
   cbsAliq?: number;
+  cstIbsCbs?: string;
+  classTrib?: string;
 };
 
 export type ItemCanceladoPdv = {
@@ -371,6 +376,16 @@ export type VendaDocumentoResumoPdv = {
     precoUnit: number;
     total: number;
     unidade: string | null;
+    ncm?: string;
+    cfop?: string;
+    csosn?: string;
+    icmsAliq?: number;
+    pisAliq?: number;
+    cofinsAliq?: number;
+    ibsAliq?: number;
+    cbsAliq?: number;
+    cstIbsCbs?: string;
+    classTrib?: string;
   }[];
 };
 
@@ -396,6 +411,16 @@ export function montarReciboDeVendaDtoPdv(
     unidade: it.unidade || "UN",
     precoUnit: round2(it.precoUnit),
     total: round2(it.total),
+    ...(it.ncm ? { ncm: it.ncm } : {}),
+    ...(it.cfop ? { cfop: it.cfop } : {}),
+    ...(it.csosn ? { csosn: it.csosn } : {}),
+    ...(it.icmsAliq !== undefined ? { icmsAliq: it.icmsAliq } : {}),
+    ...(it.pisAliq !== undefined ? { pisAliq: it.pisAliq } : {}),
+    ...(it.cofinsAliq !== undefined ? { cofinsAliq: it.cofinsAliq } : {}),
+    ...(it.ibsAliq !== undefined ? { ibsAliq: it.ibsAliq } : {}),
+    ...(it.cbsAliq !== undefined ? { cbsAliq: it.cbsAliq } : {}),
+    ...(it.cstIbsCbs ? { cstIbsCbs: it.cstIbsCbs } : {}),
+    ...(it.classTrib ? { classTrib: it.classTrib } : {}),
   }));
 
   const unidadesTotais = normalizarQtdPdv(itens.reduce((s, i) => s + i.qtd, 0));
@@ -497,11 +522,16 @@ export function converterReciboParaDocFiscalPdv(recibo: ReciboTermicoPdv): DocFi
       total: i.total,
       ...(i.desconto ? { desconto: i.desconto } : {}),
       ...(i.acrescimo ? { acrescimo: i.acrescimo } : {}),
+      ...(i.ncm ? { ncm: i.ncm } : {}),
+      ...(i.cfop ? { cfop: i.cfop } : {}),
+      ...(i.csosn ? { csosn: i.csosn } : {}),
       ...(i.icmsAliq !== undefined ? { icmsAliq: i.icmsAliq } : {}),
       ...(i.pisAliq !== undefined ? { pisAliq: i.pisAliq } : {}),
       ...(i.cofinsAliq !== undefined ? { cofinsAliq: i.cofinsAliq } : {}),
       ...(i.ibsAliq !== undefined ? { ibsAliq: i.ibsAliq } : {}),
       ...(i.cbsAliq !== undefined ? { cbsAliq: i.cbsAliq } : {}),
+      ...(i.cstIbsCbs ? { cstIbsCbs: i.cstIbsCbs } : {}),
+      ...(i.classTrib ? { classTrib: i.classTrib } : {}),
     })),
     subtotal: recibo.subtotal,
     desconto: recibo.desconto,

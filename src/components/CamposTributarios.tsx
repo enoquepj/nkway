@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Campo, Input, Select } from "@/components/ui";
-import { CSOSN_FISCAIS, CST_ICMS_FISCAIS, ORIGENS_MERCADORIA, type CampoTributario, type ParametrosTributarios, type TipoCodigoFiscal } from "@/lib/tributacao";
+import { CSOSN_FISCAIS, CST_ICMS_FISCAIS, ORIGENS_MERCADORIA, TIPOS_CODIGO_FISCAL, type CampoTributario, type ParametrosTributarios, type TipoCodigoFiscal } from "@/lib/tributacao";
 import type { CodigoFiscalDto } from "@/server/tributacaoCore";
 import { CFOP_FONTE, descricaoCfop, descricaoFiscal, opcoesCfop, opcoesTabelaFiscal, tabelaFiscal, type IdTabelaFiscal } from "@/lib/tabelasFiscais";
 import { CLASS_TRIB_VERSAO, classTribPorCodigo, listarClassTrib } from "@/lib/tabelaClassTrib";
@@ -27,10 +27,11 @@ function SeletorTabela({ id, valor, aoMudar, rotulo, dica, codigosEmpresa, tabel
   const conhecido = valor === "" || opcoes.some((o) => o.valor === valor) || locais.some((c) => c.codigo === valor);
   const [manual, setManual] = useState(!conhecido);
   const descricao = valor ? (opcoes.find((o) => o.valor === valor)?.rotulo ?? descricaoFiscal(id, valor) ?? locais.find((c) => c.codigo === valor)?.nome ?? null) : null;
+  const tamOficial = TIPOS_CODIGO_FISCAL.find((t) => t.id === id)?.tamanho ?? (id === "csosn" || id === "cst_ibs_cbs" ? 3 : 2);
   return <Campo rotulo={rotulo} dica={dica ?? origem}>
     {manual || !conhecido ? (
       <div className="flex gap-1.5">
-        <Input valor={valor} aoMudar={aoMudar} inputMode="numeric" className="font-mono" maxLength={6} placeholder="código" />
+        <Input valor={valor} aoMudar={(v) => aoMudar(v.replace(/\D/g, "").slice(0, tamOficial))} inputMode="numeric" pattern="[0-9]*" className="font-mono" maxLength={tamOficial} placeholder={`${tamOficial} dígitos`} />
         <button type="button" className="shrink-0 rounded-lg px-2 text-[11px] font-semibold text-way-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50" onClick={() => { setManual(false); if (!opcoes.some((o) => o.valor === valor) && !locais.some((c) => c.codigo === valor)) aoMudar(""); }}>lista</button>
       </div>
     ) : (
@@ -57,7 +58,7 @@ function SeletorCfop({ valor, aoMudar, rotulo, dica, grupo, codigosEmpresa, tabe
   return <Campo rotulo={rotulo} dica={dica ?? origem}>
     {manual || !conhecido ? (
       <div className="flex gap-1.5">
-        <Input valor={valor} aoMudar={aoMudar} inputMode="numeric" className="font-mono" maxLength={5} placeholder="5.102" />
+        <Input valor={digitos} aoMudar={(v) => aoMudar(v.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" pattern="[0-9]*" className="font-mono" maxLength={4} placeholder="5102" />
         <button type="button" className="shrink-0 rounded-lg px-2 text-[11px] font-semibold text-way-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50" onClick={() => { setManual(false); if (!opcoes.some((o) => o.valor === digitos) && !locais.some((c) => c.codigo === digitos)) aoMudar(""); }}>lista</button>
       </div>
     ) : (
@@ -86,7 +87,7 @@ function SeletorClassTrib({ valor, cst, aoMudar, tabelas }: { valor: string; cst
   return <Campo rotulo="cClassTrib" dica={dica}>
     {manual ? (
       <div className="flex gap-1.5">
-        <Input valor={valor} aoMudar={aoMudar} inputMode="numeric" className="font-mono" maxLength={6} placeholder="6 dígitos" />
+        <Input valor={valor} aoMudar={(v) => aoMudar(v.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" pattern="[0-9]*" className="font-mono" maxLength={6} placeholder="6 dígitos" />
         <button type="button" className="shrink-0 rounded-lg px-2 text-[11px] font-semibold text-way-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50" onClick={() => { setManual(false); if (!base.some((i) => i.codigo === valor)) aoMudar(""); }}>lista</button>
       </div>
     ) : (
@@ -131,8 +132,15 @@ export function CamposTributarios({ dados, aoMudar, codigos, prefixo, crt, tabel
     const idTabela = TABELA_DO_CAMPO[item.campo];
     if (idTabela) return <SeletorTabela key={item.campo} id={idTabela} valor={dados[item.campo]} aoMudar={(v) => aoMudar({ ...dados, [item.campo]: v })} rotulo={item.rotulo} dica={item.dica} codigosEmpresa={codigos} tabelas={tabelas} />;
     const idLista = item.tipo ? `${prefixo}-${item.tipo}` : undefined;
+    const tamTipo = item.tipo ? (TIPOS_CODIGO_FISCAL.find((t) => t.id === item.tipo)?.tamanho ?? 8) : undefined;
+    const maxLen = item.aliquota ? 6 : item.campo === "beneficioFiscal" ? 16 : (tamTipo ?? 16);
+    const filtrar = (v: string) => {
+      if (item.aliquota) return v.replace(/[^\d.,]/g, "").slice(0, 6);
+      if (item.campo === "beneficioFiscal") return v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+      return v.replace(/\D/g, "").slice(0, tamTipo ?? 16);
+    };
     return <Campo key={item.campo} rotulo={item.rotulo} dica={item.dica}>
-      <Input valor={dados[item.campo]} aoMudar={(v) => aoMudar({ ...dados, [item.campo]: v })} list={idLista} inputMode={item.aliquota ? "decimal" : item.campo === "beneficioFiscal" ? "text" : "numeric"} placeholder={item.placeholder} className="font-mono" maxLength={item.aliquota ? 6 : 20} />
+      <Input valor={dados[item.campo]} aoMudar={(v) => aoMudar({ ...dados, [item.campo]: filtrar(v) })} list={idLista} inputMode={item.aliquota ? "decimal" : item.campo === "beneficioFiscal" ? "text" : "numeric"} placeholder={item.placeholder} className="font-mono" maxLength={maxLen} />
     </Campo>;
   };
   const tiposListas = Array.from(new Set<TipoCodigoFiscal>(["csosn", "cst_icms", ...codigos.filter((c) => c.ativo).map((c) => c.tipo)]));

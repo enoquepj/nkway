@@ -282,13 +282,41 @@ export function ProdutosView({
             title="Duplicar produto"
             onClick={async () => {
               const r = await duplicarProduto(p.id);
-              toast(r.ok ? (r.aviso ?? "Produto duplicado.") : r.erro, r.ok ? "ok" : "erro");
+              if (!r.ok) {
+                toast(r.erro, "erro");
+                return;
+              }
+              toast(r.aviso ?? "Produto duplicado. Altere os dados divergentes e salve.");
+              setFormErro("");
+              setPerfilSel(complementos[p.id]?.perfilId ?? "");
+              setSobrescreverNcmCest(false);
+              setMarkupSugerido(p.custo > 0 && p.preco > 0 ? String(round2(((p.preco - p.custo) / p.custo) * 100)) : "40");
+              setEditando({
+                ...p,
+                id: r.id,
+                nome: r.nome ?? `${p.nome} (cópia)`,
+                sku: r.sku ?? "",
+                gtin: "SEM GTIN",
+                estoque: 0,
+                ativo: true,
+              });
             }}
             className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
           >
             <Icon name="copiar" className="size-4" />
           </button>
-          <button type="button" title="Editar" onClick={() => { setEditando({ ...p }); setPerfilSel(complementos[p.id]?.perfilId ?? ""); setSobrescreverNcmCest(false); }} className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800">
+          <button
+            type="button"
+            title="Editar"
+            onClick={() => {
+              setFormErro("");
+              setMarkupSugerido(p.custo > 0 && p.preco > 0 ? String(round2(((p.preco - p.custo) / p.custo) * 100)) : "40");
+              setEditando({ ...p });
+              setPerfilSel(complementos[p.id]?.perfilId ?? "");
+              setSobrescreverNcmCest(false);
+            }}
+            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+          >
             <Icon name="etiqueta" className="size-4" />
           </button>
           <button
@@ -332,6 +360,7 @@ export function ProdutosView({
             <Button
               icone="mais"
               onClick={() => {
+                setMarkupSugerido("40");
                 setEditando({ ...VAZIO }); setPerfilSel(""); setSobrescreverNcmCest(false);
                 setFormErro("");
               }}
@@ -469,11 +498,33 @@ export function ProdutosView({
               <Campo rotulo="Nome" obrigatorio className="sm:col-span-2">
                 <Input valor={editando.nome} aoMudar={(v) => setEditando({ ...editando, nome: v })} placeholder="ARROZ TIPO 1 5KG" />
               </Campo>
-              <Campo rotulo="SKU / código interno">
-                <Input valor={editando.sku} aoMudar={(v) => setEditando({ ...editando, sku: v })} placeholder="NK0001" />
+              <Campo
+                rotulo="Código interno (chave)"
+                dica={editando.id ? "Chave numérica única — não pode ser alterado" : "Gerado automaticamente ao salvar (numérico e único)"}
+              >
+                <Input
+                  valor={editando.id ? editando.sku : "Automático (numérico)"}
+                  disabled
+                  readOnly
+                  className="cursor-not-allowed bg-ink-50 font-mono text-ink-500"
+                />
               </Campo>
-              <Campo rotulo="GTIN (código de barras)">
-                <Input valor={editando.gtin} aoMudar={(v) => setEditando({ ...editando, gtin: v })} placeholder="7891234567895 ou SEM GTIN" className="font-mono" />
+              <Campo rotulo="GTIN (código de barras · 8 a 14 dígitos)">
+                <Input
+                  valor={editando.gtin}
+                  aoMudar={(v) => {
+                    const maiusculo = v.toUpperCase();
+                    if ("SEM GTIN".startsWith(maiusculo) && /\D/.test(maiusculo)) {
+                      setEditando({ ...editando, gtin: maiusculo });
+                      return;
+                    }
+                    setEditando({ ...editando, gtin: v.replace(/\D/g, "").slice(0, 14) });
+                  }}
+                  maxLength={14}
+                  inputMode="numeric"
+                  placeholder="7891234567895 ou SEM GTIN"
+                  className="font-mono"
+                />
               </Campo>
               <Campo rotulo="Categoria">
                 <Input valor={editando.categoria} aoMudar={(v) => setEditando({ ...editando, categoria: v })} placeholder="Mercearia" />
@@ -492,14 +543,35 @@ export function ProdutosView({
                 />
               </Campo>
               <Campo rotulo="Custo (R$)">
-                <Input dinheiro valor={String(editando.custo)} aoMudar={(v) => setEditando({ ...editando, custo: Number(v.replace(",", ".")) || 0, preco: editando.custo > 0 ? editando.preco : round2((Number(v.replace(",", ".")) || 0) * 1.4) })} />
+                <Input
+                  dinheiro
+                  valor={String(editando.custo)}
+                  aoMudar={(v) => {
+                    const novoCusto = Number(v.replace(",", ".")) || 0;
+                    const precoMantido = editando.preco > 0 ? editando.preco : round2(novoCusto * (1 + (Number(markupSugerido.replace(",", ".")) || 40) / 100));
+                    if (novoCusto > 0 && precoMantido > 0) {
+                      setMarkupSugerido(String(round2(((precoMantido - novoCusto) / novoCusto) * 100)));
+                    }
+                    setEditando({ ...editando, custo: novoCusto, preco: precoMantido });
+                  }}
+                />
               </Campo>
               <Campo rotulo="Preço de venda (R$)">
-                <Input dinheiro valor={String(editando.preco)} aoMudar={(v) => setEditando({ ...editando, preco: Number(v.replace(",", ".")) || 0 })} />
+                <Input
+                  dinheiro
+                  valor={String(editando.preco)}
+                  aoMudar={(v) => {
+                    const novoPreco = Number(v.replace(",", ".")) || 0;
+                    if (editando.custo > 0 && novoPreco > 0) {
+                      setMarkupSugerido(String(round2(((novoPreco - editando.custo) / editando.custo) * 100)));
+                    }
+                    setEditando({ ...editando, preco: novoPreco });
+                  }}
+                />
               </Campo>
             </div>
             <div className="flex flex-wrap items-end gap-3 rounded-lg bg-ink-50 p-3">
-              <Campo rotulo="Markup sugerido (%)" className="w-32">
+              <Campo rotulo="Markup (%)" className="w-32">
                 <Input dinheiro valor={markupSugerido} aoMudar={setMarkupSugerido} placeholder="40" />
               </Campo>
               <Button
@@ -507,14 +579,15 @@ export function ProdutosView({
                 variante="secundario"
                 className="mb-1"
                 onClick={() => {
-                  const m = Number(markupSugerido.replace(",", ".")) || 40;
+                  const m = Number(markupSugerido.replace(",", ".")) || 0;
                   setEditando({ ...editando, preco: round2(editando.custo * (1 + m / 100)) });
                 }}
               >
                 Aplicar ao preço
               </Button>
               <span className="mb-2 text-[12px] text-ink-500">
-                margem atual <b className={cn("tabular font-bold", editando.preco > 0 && (editando.preco - editando.custo) / editando.preco < 0.1 ? "text-rose-600" : "text-way-700")}>{(editando.preco > 0 ? ((editando.preco - editando.custo) / editando.preco) * 100 : 0).toFixed(1)}%</b> · lucro unitário{" "}
+                margem atual <b className={cn("tabular font-bold", editando.preco > 0 && (editando.preco - editando.custo) / editando.preco < 0.1 ? "text-rose-600" : "text-way-700")}>{(editando.preco > 0 ? ((editando.preco - editando.custo) / editando.preco) * 100 : 0).toFixed(1)}%</b> · markup atual{" "}
+                <b className="tabular font-bold text-ink-800">{(editando.custo > 0 ? ((editando.preco - editando.custo) / editando.custo) * 100 : 0).toFixed(1)}%</b> · lucro unitário{" "}
                 <b className="tabular font-bold text-ink-800">{moeda(round2(editando.preco - editando.custo))}</b>
               </span>
             </div>
@@ -538,17 +611,33 @@ export function ProdutosView({
             )}
             <div className="grid gap-3 sm:grid-cols-4">
               <Campo rotulo="Estoque atual">
-                <Input dinheiro valor={String(editando.estoque)} aoMudar={(v) => setEditando({ ...editando, estoque: Number(v.replace(",", ".")) || 0 })} disabled={!!editando.id} />
+                <Input dinheiro valor={String(editando.estoque)} aoMudar={(v) => setEditando({ ...editando, estoque: Number(v.replace(",", ".")) || 0 })} />
               </Campo>
               <Campo rotulo="Estoque mínimo">
                 <Input dinheiro valor={String(editando.estoqueMin)} aoMudar={(v) => setEditando({ ...editando, estoqueMin: Number(v.replace(",", ".")) || 0 })} />
               </Campo>
 
-              <Campo rotulo="CSOSN / CST">
-                <Input valor={editando.csosn} aoMudar={(v) => setEditando({ ...editando, csosn: v })} className="font-mono" />
+              <Campo rotulo="CSOSN / CST (2 ou 3 dígitos)">
+                <Input
+                  valor={editando.csosn}
+                  aoMudar={(v) => setEditando({ ...editando, csosn: v.replace(/\D/g, "").slice(0, 3) })}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={3}
+                  placeholder="102 ou 00"
+                  className="font-mono"
+                />
               </Campo>
-              <Campo rotulo="CFOP venda">
-                <Input valor={editando.cfop} aoMudar={(v) => setEditando({ ...editando, cfop: v })} className="font-mono" />
+              <Campo rotulo="CFOP venda (4 dígitos)">
+                <Input
+                  valor={editando.cfop}
+                  aoMudar={(v) => setEditando({ ...editando, cfop: v.replace(/\D/g, "").slice(0, 4) })}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  placeholder="5102"
+                  className="font-mono"
+                />
               </Campo>
               <Campo rotulo="Alíquota ICMS (%)">
                 <Input dinheiro valor={String(editando.icmsAliq)} aoMudar={(v) => setEditando({ ...editando, icmsAliq: Number(v.replace(",", ".")) || 0 })} />
