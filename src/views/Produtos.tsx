@@ -275,7 +275,7 @@ export function ProdutosView({
       alinhar: "direita",
       ocultoNoCsv: true,
       render: (p) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex flex-wrap justify-end gap-1">
           {podeFiscal && <Link href={`/config/fiscal/produtos?produto=${encodeURIComponent(p.id)}`} title="Parametrizar impostos" aria-label={`Parametrizar impostos de ${p.nome}`} className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-way-700"><Icon name="documento" className="size-4" /></Link>}
           <button
             type="button"
@@ -301,9 +301,10 @@ export function ProdutosView({
                 ativo: true,
               });
             }}
-            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-600 hover:border-way-300 hover:text-way-700"
           >
-            <Icon name="copiar" className="size-4" />
+            <Icon name="copiar" className="size-3.5" />
+            Duplicar
           </button>
           <button
             type="button"
@@ -315,9 +316,10 @@ export function ProdutosView({
               setPerfilSel(complementos[p.id]?.perfilId ?? "");
               setSobrescreverNcmCest(false);
             }}
-            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-600 hover:border-way-300 hover:text-way-700"
           >
-            <Icon name="etiqueta" className="size-4" />
+            <Icon name="etiqueta" className="size-3.5" />
+            Editar
           </button>
           <button
             type="button"
@@ -326,9 +328,10 @@ export function ProdutosView({
               const r = await alternarProduto(p.id);
               toast(r.ok ? (p.ativo ? "Produto desativado." : "Produto reativado.") : !r.ok ? r.erro : "", r.ok ? "ok" : "erro");
             }}
-            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
+            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-600 hover:border-way-300 hover:text-way-700"
           >
-            <Icon name={p.ativo ? "cadeado" : "check"} className="size-4" />
+            <Icon name={p.ativo ? "cadeado" : "check"} className="size-3.5" />
+            {p.ativo ? "Desativar" : "Reativar"}
           </button>
           <button
             type="button"
@@ -337,9 +340,10 @@ export function ProdutosView({
               const r = await excluirProduto(p.id);
               toast(r.ok ? (r.aviso ?? "Produto removido.") : r.erro, r.ok ? "ok" : "erro");
             }}
-            className="rounded-md p-1 text-ink-300 hover:bg-rose-50 hover:text-rose-600"
+            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
           >
-            <Icon name="lixo" className="size-4" />
+            <Icon name="lixo" className="size-3.5" />
+            Excluir
           </button>
         </div>
       ),
