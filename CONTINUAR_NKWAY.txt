@@ -1,3 +1,15 @@
+## 4 Ajustes do App (Home só Nova Venda, Desconto no final da venda, Cupom 80c com PDF/Impressora e Menu Cadastros com Editar/Duplicar) — 2026-12-08
+
+**Bases publicadas e conferidas:** site `dc0f390` ("Atualiza_fiscal"); app `fc039ac` ("Qrcod_completo").
+
+**Feito no APP (pacote `downloads/nkway-app-ajustes/`, base `fc039ac`, 9 arquivos):**
+- **1. Tela principal (Home) só com Nova Venda (`src/Shell.tsx`):** removidas todas as informações de vendas e de financeiro da tela principal do app; agora exibe somente o cartão com o botão **"Nova Venda"** (e o aviso de situação de acesso quando aplicável).
+- **2. Campo Desconto (R$) no final da venda (`src/contrato.ts`, `src/fila.ts`, `App.tsx`):** `corpoVenda` e `enfileirar` aceitam `desconto` opcional (< subtotal), reduzindo o total líquido e recalculando o troco em dinheiro sobre o total com desconto; tela de cobrança exibe Subtotal, campo **"Desconto no final da venda (R$)"** e Total a pagar.
+- **3. Comprovante pós-venda em formato Cupom 80c com Compartilhar (PDF) e Imprimir em impressora instalada (`src/cupom80c.ts`, `src/CupomVendaModal.tsx`, `App.tsx`):** ao finalizar a venda, abre na tela a bobina térmica de 80 mm (42 colunas monoespaçadas) com cabeçalho da empresa, itens, subtotal, desconto, total, pagamento e troco, com botão **"Compartilhar (PDF)"** (gera PDF 1.4 de 80 mm / HTML 80 mm) e botão **"Imprimir em impressora instalada"** (spooler nativo do sistema / visualizador PDF).
+- **4. Menu Cadastros → Produtos com opções Editar e Duplicar visíveis no celular (`src/Shell.tsx` + `src/views/Produtos.tsx` e `src/components/Tabela.tsx` no site):** grupo **"Cadastros"** no menu lateral do app e injeção automática na WebView de `/produtos` que libera rolagem horizontal e exibe os botões **"✎ Editar"** e **"⧉ Duplicar"** logo abaixo do nome de cada produto na tela do celular. No site (`downloads/e7-e8/`), `Tabela.tsx` ganhou `overflow-x-auto` e `Produtos.tsx` exibe os botões Editar e Duplicar abaixo do nome em telas móveis (`md:hidden`).
+
+**Validação:** TypeScript do app sem erros (`npx tsc -p tsconfig.json --noEmit`) e prova do contrato contra o site oficial local (`tests/testar-contrato-oficial.mjs`): **30/30 cenários aprovados**. No site: typegen, tsc, build, `build_and_start`, smoke 70/70, ações 174/0.
+
 ## Cadastro de produtos (5 correções) + Conformidade fiscal DANFE/NFC-e e Reforma 2027 — 2026-12-08
 
 **Base publicada:** site `2686329` ("ataul_fiscal"); app `fc039ac` ("Qrcod_completo").

@@ -218,6 +218,50 @@ export function ProdutosView({
           <p className="font-mono text-[10px] text-ink-400">
             {p.sku} · {p.gtin} · {p.categoria}
           </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-nk-acoes-mobile="1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setFormErro("");
+                setMarkupSugerido(p.custo > 0 && p.preco > 0 ? String(round2(((p.preco - p.custo) / p.custo) * 100)) : "40");
+                setEditando({ ...p });
+                setPerfilSel(complementos[p.id]?.perfilId ?? "");
+                setSobrescreverNcmCest(false);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-ink-200 bg-ink-50 px-2.5 py-1 text-[11px] font-semibold text-ink-800 hover:bg-ink-100"
+            >
+              <Icon name="etiqueta" className="size-3.5" /> Editar
+            </button>
+            <button
+              type="button"
+              onClick={async (e) => {
+                e.stopPropagation();
+                const r = await duplicarProduto(p.id);
+                if (!r.ok) {
+                  toast(r.erro, "erro");
+                  return;
+                }
+                toast(r.aviso ?? "Produto duplicado. Altere os dados divergentes e salve.");
+                setFormErro("");
+                setPerfilSel(complementos[p.id]?.perfilId ?? "");
+                setSobrescreverNcmCest(false);
+                setMarkupSugerido(p.custo > 0 && p.preco > 0 ? String(round2(((p.preco - p.custo) / p.custo) * 100)) : "40");
+                setEditando({
+                  ...p,
+                  id: r.id,
+                  nome: r.nome ?? `${p.nome} (cópia)`,
+                  sku: r.sku ?? "",
+                  gtin: "SEM GTIN",
+                  estoque: 0,
+                  ativo: true,
+                });
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-way-200 bg-way-50 px-2.5 py-1 text-[11px] font-semibold text-way-800 hover:bg-way-100"
+            >
+              <Icon name="copiar" className="size-3.5" /> Duplicar
+            </button>
+          </div>
         </div>
       ),
     },
@@ -275,7 +319,7 @@ export function ProdutosView({
       alinhar: "direita",
       ocultoNoCsv: true,
       render: (p) => (
-        <div className="flex flex-wrap justify-end gap-1">
+        <div className="flex justify-end gap-1">
           {podeFiscal && <Link href={`/config/fiscal/produtos?produto=${encodeURIComponent(p.id)}`} title="Parametrizar impostos" aria-label={`Parametrizar impostos de ${p.nome}`} className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-way-700"><Icon name="documento" className="size-4" /></Link>}
           <button
             type="button"
@@ -301,10 +345,9 @@ export function ProdutosView({
                 ativo: true,
               });
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-600 hover:border-way-300 hover:text-way-700"
+            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
           >
-            <Icon name="copiar" className="size-3.5" />
-            Duplicar
+            <Icon name="copiar" className="size-4" />
           </button>
           <button
             type="button"
@@ -316,10 +359,9 @@ export function ProdutosView({
               setPerfilSel(complementos[p.id]?.perfilId ?? "");
               setSobrescreverNcmCest(false);
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-600 hover:border-way-300 hover:text-way-700"
+            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
           >
-            <Icon name="etiqueta" className="size-3.5" />
-            Editar
+            <Icon name="etiqueta" className="size-4" />
           </button>
           <button
             type="button"
@@ -328,10 +370,9 @@ export function ProdutosView({
               const r = await alternarProduto(p.id);
               toast(r.ok ? (p.ativo ? "Produto desativado." : "Produto reativado.") : !r.ok ? r.erro : "", r.ok ? "ok" : "erro");
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-600 hover:border-way-300 hover:text-way-700"
+            className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
           >
-            <Icon name={p.ativo ? "cadeado" : "check"} className="size-3.5" />
-            {p.ativo ? "Desativar" : "Reativar"}
+            <Icon name={p.ativo ? "cadeado" : "check"} className="size-4" />
           </button>
           <button
             type="button"
@@ -340,10 +381,9 @@ export function ProdutosView({
               const r = await excluirProduto(p.id);
               toast(r.ok ? (r.aviso ?? "Produto removido.") : r.erro, r.ok ? "ok" : "erro");
             }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2 py-1 text-[11px] font-semibold text-ink-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+            className="rounded-md p-1 text-ink-300 hover:bg-rose-50 hover:text-rose-600"
           >
-            <Icon name="lixo" className="size-3.5" />
-            Excluir
+            <Icon name="lixo" className="size-4" />
           </button>
         </div>
       ),

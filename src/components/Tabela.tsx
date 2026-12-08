@@ -186,10 +186,12 @@ export function Tabela<T>({
           </table>
         </div>
       ) : (
-        <table className="w-full border-collapse">
-          <thead>{cabecalho}</thead>
-          {corpoTabela}
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>{cabecalho}</thead>
+            {corpoTabela}
+          </table>
+        </div>
       )}
 
       {totalPaginas > 1 && (
