@@ -1,3 +1,9 @@
+## Pagamento dividido no app e no ERP (pacote local, 2026-12-08)
+
+Bases de referência: ERP `3f75bdb`; app `205f001`. O ERP já recebia a lista de formas em `POST /api/mobile/vendas`. A entrega local elimina a tolerância de um centavo, mantém as parcelas líquidas no caixa e preserva o troco no reenvio com o mesmo `idFila` usando `recebido` no JSON já existente. O limite da gaveta continua valendo para novas vendas. Sem migração ou segredo novo.
+
+Aplicar e testar primeiro no ERP local. Os casos sem banco estão em `node scripts/testar-pdv-complemento2.mjs --puro`; a validação HTTP exige prévia e banco locais com `node scripts/testar-mobile-vendas.mjs --http`. O app depende desse comportamento no servidor. Não há publicação ou APK nesta entrega.
+
 ## Documentos fiscais: tributos por item, Total do IBS/CBS/IS e CRT (NT 2026.010) — 2026-12-04
 
 **Base publicada:** site `89efffa` ("Duplicar_prondutos_Escala"); app `298d826` ("qrcodpix").

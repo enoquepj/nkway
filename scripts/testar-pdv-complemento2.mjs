@@ -183,6 +183,30 @@ await testar("T04", "Normalização líquida para nk_venda.pagamentos desconta t
   assert.equal(invalido.ok, false);
 });
 
+await testar("T04b", "Não tolera falta nem excesso não monetário de um centavo", () => {
+  const excesso = pagMod.normalizarPagamentosLiquidosPdv([{ forma: "pix", valor: 40 }, { forma: "debito", valor: 60.01 }], 100);
+  const falta = pagMod.normalizarPagamentosLiquidosPdv([{ forma: "pix", valor: 40 }, { forma: "dinheiro", valor: 59.99 }], 100);
+  assert.equal(excesso.ok, false);
+  assert.match(excesso.erro, /troco permitido apenas em dinheiro/);
+  assert.equal(falta.ok, false);
+  assert.match(falta.erro, /Faltam/);
+  const exato = pagMod.normalizarPagamentosLiquidosPdv([{ forma: "pix", valor: 0.10 }, { forma: "debito", valor: 0.20 }], 0.30);
+  assert.equal(exato.ok, true);
+  assert.equal(exato.troco, 0);
+});
+
+await testar("T04c", "Reenvio lê o troco gravado sem alterar a soma líquida", () => {
+  for (const [valorPix, valorDinheiro, troco] of [[40, 70, 10], [100, 5, 5]]) {
+    const normal = pagMod.normalizarPagamentosLiquidosPdv([{ forma: "pix", valor: valorPix }, { forma: "dinheiro", valor: valorDinheiro }], 100);
+    assert.equal(normal.ok, true);
+    const gravadas = pagMod.parcelasParaGravarPdv(normal.pagamentosLiquidos, normal.troco);
+    assert.equal(gravadas.reduce((s, p) => s + p.valor, 0), 100);
+    assert.equal(gravadas.find((p) => p.forma === "dinheiro").recebido, valorDinheiro);
+    assert.equal(pagMod.trocoDaVendaGravadaPdv(JSON.parse(JSON.stringify(gravadas)), 100), troco);
+  }
+  assert.equal(pagMod.trocoDaVendaGravadaPdv([{ forma: "pix", valor: 100.01 }], 100), 0);
+});
+
 await testar("T05", "Venda a prazo/boleto exige cliente cadastrado, mas Salvar como DAV continua livre", () => {
   const semCli = pagMod.validarCreditoVendaPdv({
     modo: "sem_nota",
@@ -395,6 +419,11 @@ await testar("T11", "Retomar venda em espera (F9) com caixa ocupado guarda a ven
   assert.equal(retomada.listaRestante.length, 1);
   assert.equal(retomada.listaRestante[0].linhas[0].produtoId, "p20");
 });
+
+if (process.argv.includes("--puro")) {
+  console.log(`\n${passou} casos puros do ERP aprovados; HTTP não executado.`);
+  process.exit(0);
+}
 
 await testar("T12", "ATALHOS_PDV documenta F7 e F9 e bateria HTTP /api/diagnostico aprova pdv-1..pdv-40 + rotas", async () => {
   assert.ok(atalhosMod.ATALHOS_PDV.some((a) => a.id === "consultar_preco" && a.tecla === "F7"));

@@ -28,9 +28,10 @@ const caso = async (nome, fn) => {
 };
 const hash = (senha) => { const salt = randomBytes(16).toString("hex"); return `v1.${salt}.${createHmac("sha256", `${salt}:${SEGREDO}`).update(senha).digest("hex")}`; };
 
-const env = dotenv.parse(fs.readFileSync(".env", "utf8"));
+const env = fs.existsSync(".env") ? dotenv.parse(fs.readFileSync(".env", "utf8")) : {};
 const url = process.env.DATABASE_URL || env.DATABASE_URL;
 const locais = ["localhost", "127.0.0.1", "::1", "[::1]"];
+if (!locais.includes(new URL(BASE).hostname)) throw new Error("Teste permitido somente contra a prévia local do ERP.");
 const servidorNoAr = process.env.SEM_HTTP ? false : await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(4000) }).then((r) => r.ok).catch(() => false);
 
 if (!servidorNoAr) {
@@ -108,6 +109,34 @@ if (!servidorNoAr) {
       assert.equal(r1.status, 200); assert.equal(r1.json.troco, 6.5);
       const r2 = await post(tokAdm, { tipo: "sem_nota", itens: [item("P3", 1, 43.5)], pagamentos: [{ forma: "pix", valor: 50 }] });
       assert.equal(r2.status, 400); assert.match(r2.json.erro, /troco permitido apenas em dinheiro/i);
+    });
+    await caso("venda dividida: dinheiro líquido e troco iguais no reenvio", async () => {
+      const antes = await estoque(P.P3);
+      const corpo = { tipo: "sem_nota", itens: [item("P3", 1, 43.5)], idFila: `app-${randomUUID()}`,
+        pagamentos: [{ forma: "pix", valor: 40 }, { forma: "dinheiro", valor: 10 }] };
+      const primeira = await post(tokAdm, corpo);
+      assert.equal(primeira.status, 200);
+      assert.equal(primeira.json.total, 43.5);
+      assert.equal(primeira.json.troco, 6.5);
+      const reenviada = await post(tokAdm, corpo);
+      assert.equal(reenviada.status, 200);
+      assert.equal(reenviada.json.id, primeira.json.id);
+      assert.equal(reenviada.json.duplicada, true);
+      assert.equal(reenviada.json.troco, 6.5);
+      const v = await q1("select pagamentos from nk_venda where id=$1", [primeira.json.id]);
+      assert.deepEqual(v.pagamentos, [{ forma: "pix", valor: 40 }, { forma: "dinheiro", valor: 3.5, recebido: 10 }]);
+      assert.equal(await estoque(P.P3), antes - 1);
+    });
+    await caso("venda dividida: um centavo a mais sem dinheiro ou faltando não baixa estoque", async () => {
+      const antes = await estoque(P.P3);
+      const corpo = { tipo: "sem_nota", itens: [item("P3", 1, 43.5)] };
+      const excesso = await post(tokAdm, { ...corpo, pagamentos: [{ forma: "pix", valor: 20 }, { forma: "debito", valor: 23.51 }] });
+      assert.equal(excesso.status, 400);
+      assert.match(excesso.json.erro, /troco permitido apenas em dinheiro/);
+      const falta = await post(tokAdm, { ...corpo, pagamentos: [{ forma: "pix", valor: 20 }, { forma: "dinheiro", valor: 23.49 }] });
+      assert.equal(falta.status, 400);
+      assert.match(falta.json.erro, /Faltam/);
+      assert.equal(await estoque(P.P3), antes);
     });
     await caso("cartão: crédito e débito são formas distintas (debito gravado na venda e na parcela)", async () => {
       const deb = await post(tokAdm, { tipo: "sem_nota", itens: [item("P1", 1, 10)], pagamentos: [{ forma: "debito", valor: 10 }], idFila: `app-${randomUUID()}` });

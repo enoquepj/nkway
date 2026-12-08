@@ -16,6 +16,8 @@ export type ParcelaPagamentoPdv = {
   valor: number;
 };
 
+type ParcelaGravadaPdv = ParcelaPagamentoPdv & { recebido?: number };
+
 export type ClienteCreditoPdv = {
   id: string;
   nome: string;
@@ -295,7 +297,7 @@ export function normalizarPagamentosLiquidosPdv(
     if (forma !== "dinheiro") somaNaoDinheiro = round2(somaNaoDinheiro + val);
   }
 
-  if (somaNaoDinheiro > total + 0.01) {
+  if (somaNaoDinheiro > total) {
     return {
       ok: false,
       erro: "Pagamentos em PIX, cartão, boleto ou a prazo não podem ultrapassar o total da venda (troco permitido apenas em dinheiro).",
@@ -304,7 +306,7 @@ export function normalizarPagamentosLiquidosPdv(
 
   const dinheiroBruto = consolidados.get("dinheiro") ?? 0;
   const somaTotal = round2(somaNaoDinheiro + dinheiroBruto);
-  if (somaTotal + 0.01 < total) {
+  if (somaTotal < total) {
     return {
       ok: false,
       erro: `Faltam ${moeda(round2(total - somaTotal))} em pagamentos.`,
@@ -328,6 +330,27 @@ export function normalizarPagamentosLiquidosPdv(
     pagamentosLiquidos,
     troco,
   };
+}
+
+/** Conserva o dinheiro entregue no JSON existente, sem alterar o valor líquido usado no caixa. */
+export function parcelasParaGravarPdv(liquidas: ParcelaPagamentoPdv[], troco: number): ParcelaGravadaPdv[] {
+  if (troco <= 0) return liquidas;
+  const dinheiro = liquidas.find((p) => p.forma === "dinheiro");
+  if (!dinheiro) return [...liquidas, { forma: "dinheiro", valor: 0, recebido: troco }];
+  return liquidas.map((p) => p === dinheiro ? { ...p, recebido: round2(p.valor + troco) } : p);
+}
+
+export function trocoDaVendaGravadaPdv(pagamentos: readonly ParcelaGravadaPdv[] | null, total: number): number {
+  if (!Array.isArray(pagamentos)) return 0;
+  const dinheiro = pagamentos.filter((p) => p?.forma === "dinheiro");
+  const comRecebido = dinheiro.filter((p) => typeof p.recebido === "number" && Number.isFinite(p.recebido));
+  if (comRecebido.length) {
+    return round2(comRecebido.reduce((s, p) => s + Math.max(0, p.recebido - (Number(p.valor) || 0)), 0));
+  }
+  // Registros antigos podiam guardar valores brutos ou já líquidos, sem o campo recebido.
+  const soma = pagamentos.reduce((s, p) => s + (Number(p?.valor) || 0), 0);
+  const emDinheiro = dinheiro.reduce((s, p) => s + Math.max(0, Number(p.valor) || 0), 0);
+  return round2(Math.min(emDinheiro, Math.max(0, soma - total)));
 }
 
 /** Sugere cédulas rápidas em reais para agilizar o recebimento em dinheiro */

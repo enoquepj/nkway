@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { caixaSessoes, clientes, contas, movimentos, produtos, vendaItens, vendas } from "@/db/schema";
 import { hojeISO, round2, somaDias, valorAPrazo } from "@/lib/dominio";
-import { normalizarPagamentosLiquidosPdv, validarCreditoVendaPdv } from "@/lib/pagamentoPdv";
+import { normalizarPagamentosLiquidosPdv, parcelasParaGravarPdv, trocoDaVendaGravadaPdv, validarCreditoVendaPdv } from "@/lib/pagamentoPdv";
 import type { SituacaoFiscalVenda } from "@/lib/situacaoFiscal";
 import { diagnosticoEmissorServidor, transmitirVendaParaEmissor } from "@/server/emissorFiscalCore";
 import { numero, texto } from "@/server/tenant";
@@ -94,6 +94,7 @@ export async function gravarOperacaoPdv(params: {
   caixa?: string;
   /** Id gerado no navegador para a fila offline; impede gravar a mesma venda duas vezes num reenvio. */
   idFila?: string;
+  validarVendaNova?: () => Promise<string | undefined>;
 }): Promise<ResultadoVenda> {
   const idFila = params.idFila && /^[A-Za-z0-9_.-]{6,80}$/.test(params.idFila) ? params.idFila : undefined;
   if (idFila) {
@@ -101,9 +102,8 @@ export async function gravarOperacaoPdv(params: {
     const [existente] = await db.select({ id: vendas.id, total: vendas.total, numero: vendas.numero, numeroNota: vendas.numeroNota, chave: vendas.chave, protocolo: vendas.protocolo, situacaoFiscal: vendas.situacaoFiscal, pagamentos: vendas.pagamentos })
       .from(vendas).where(and(eq(vendas.empresaId, params.empresaId), sql`${vendas.observacao} like ${"%" + marca + "%"}`)).limit(1);
     if (existente) {
-      const pagos = round2((Array.isArray(existente.pagamentos) ? (existente.pagamentos as { valor?: unknown }[]) : []).reduce((t, pg) => t + (Number(pg?.valor) || 0), 0));
       return { ok: true, id: existente.id, total: Number(existente.total), numero: existente.numero, numeroNota: existente.numeroNota ?? null, chave: existente.chave ?? null, protocolo: existente.protocolo ?? null,
-        situacaoFiscal: (existente.situacaoFiscal ?? "nao_emitida") as SituacaoFiscalVenda, troco: round2(Math.max(0, pagos - Number(existente.total))), duplicada: true,
+        situacaoFiscal: (existente.situacaoFiscal ?? "nao_emitida") as SituacaoFiscalVenda, troco: trocoDaVendaGravadaPdv(existente.pagamentos, Number(existente.total)), duplicada: true,
         aviso: `Venda #${existente.numero} já estava gravada (reenvio da fila offline); nada foi duplicado.` };
     }
   }
@@ -132,6 +132,9 @@ export async function gravarOperacaoPdv(params: {
       };
     }
   }
+
+  const erroVendaNova = await params.validarVendaNova?.();
+  if (erroVendaNova) return { ok: false, erro: erroVendaNova };
 
   const produtosRows = await db
     .select()
@@ -278,7 +281,7 @@ export async function gravarOperacaoPdv(params: {
       vFrete: frete,
       total,
       formaPagamento: formaPrincipal,
-      pagamentos: pagamentosEfetivos,
+      pagamentos: parcelasParaGravarPdv(pagamentosEfetivos, troco),
       tipo: tipoRegistro,
       status: ehDav ? "aberto" : "faturado",
       modelo: tipoRegistro === "fiscal" ? params.modelo : null,

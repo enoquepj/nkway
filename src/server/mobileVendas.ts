@@ -49,15 +49,8 @@ export async function registrarVendaMobile(c: ContextoMobile, bruto: unknown): P
   const modTxt = texto(input.modelo);
   const modelo: "NFC-e" | "NF-e" | "SAT" = modTxt === "NF-e" || modTxt === "SAT" ? modTxt : "NFC-e";
 
-  // Etapa 3: limite de dinheiro em gaveta decidido no SERVIDOR (o app só mostra o estado).
-  // Reutiliza `obterEstadoGavetaSessao`/`apurarSessaoCaixa`, sem revelar saldo ao app.
   const pagamentos = Array.isArray(input.pagamentos) ? input.pagamentos : [];
-  if (modo !== "dav" && pagamentos.some((p) => p && String(p.forma ?? "").toLowerCase() === "dinheiro" && numero(p.valor) > 0)) {
-    const gaveta = await obterEstadoGavetaSessao(c.empresaId, c.usuario.id);
-    if (gaveta?.bloquearVendaDinheiro) {
-      return { status: 400, body: { ok: false, erro: "Gaveta bloqueada: limite de dinheiro atingido. Registre uma sangria antes de receber em dinheiro." } };
-    }
-  }
+  const temDinheiro = modo !== "dav" && pagamentos.some((p) => p && (texto(p.forma).toLowerCase() || "dinheiro") === "dinheiro" && numero(p.valor) > 0);
 
   const r = await gravarOperacaoPdv({
     empresaId: c.empresaId,
@@ -69,11 +62,18 @@ export async function registrarVendaMobile(c: ContextoMobile, bruto: unknown): P
     clienteNome: texto(input.clienteNome) || "CONSUMIDOR",
     desconto: numero(input.desconto),
     frete: numero(input.frete),
-    pagamentos: Array.isArray(input.pagamentos) ? input.pagamentos : [],
+    pagamentos,
     modelo,
     validade: texto(input.validade) || undefined,
     observacao: texto(input.observacao) || undefined,
     idFila: typeof input.idFila === "string" ? input.idFila : undefined,
+    // O limite só impede vendas novas, não a confirmação de um idFila já gravado.
+    validarVendaNova: temDinheiro ? async () => {
+      const gaveta = await obterEstadoGavetaSessao(c.empresaId, c.usuario.id);
+      return gaveta?.bloquearVendaDinheiro
+        ? "Gaveta bloqueada: limite de dinheiro atingido. Registre uma sangria antes de receber em dinheiro."
+        : undefined;
+    } : undefined,
   });
 
   if (r.ok && !r.duplicada) {
