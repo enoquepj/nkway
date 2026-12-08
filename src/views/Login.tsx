@@ -4,10 +4,17 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Campo, Icon, Input, Select, cn } from "@/components/ui";
 import { cadastrar, entrar } from "@/server/acoes/auth";
-import { UFS, PLANOS_CFG, mascaraDocumento, soDigitos } from "@/lib/dominio";
+import {
+  PLANOS_CFG,
+  UFS,
+  mascaraDocumento,
+  moeda,
+  planoById,
+  soDigitos,
+} from "@/lib/dominio";
 
 type Aba = "entrar" | "criar";
-type TourModuloId = "pdv" | "estoque" | "fiscal" | "financeiro";
+type TourModuloId = "pdv" | "fiscal" | "app" | "financeiro";
 
 const DEMO = { email: "demo@nkway.com.br", senha: "nkway123" };
 
@@ -16,9 +23,9 @@ const SOLUCOES_GRADE = [
     id: "pdv" as TourModuloId,
     numero: "01.",
     titulo: "Frente de Caixa e PDV",
-    subtitulo: "Operação rápida de balcão sem depender de internet estável",
+    subtitulo: "Operação rápida de balcão no teclado e app Android",
     descricao:
-      "Atenda no teclado com atalhos diretos, receba em múltiplas formas de pagamento, gere DAV com validade e imprima o cupom térmico de 80 mm.",
+      "Atenda com atalhos diretos, receba em múltiplas formas de pagamento, gere DAV com validade e imprima cupom térmico de 80 mm.",
     itens: [
       "Venda por teclado (↑ ↓ Enter F10)",
       "Pagamento dividido e troco automático",
@@ -29,31 +36,31 @@ const SOLUCOES_GRADE = [
     destaque: true,
   },
   {
-    id: "estoque" as TourModuloId,
+    id: "fiscal" as TourModuloId,
     numero: "02.",
-    titulo: "Estoque e Custo Médio",
-    subtitulo: "Controle real de margem, markup e inventário",
+    titulo: "Emissão Fiscal e Contingência",
+    subtitulo: "NFC-e, NF-e, MDF-e e captura automática de DF-e",
     descricao:
-      "Cada entrada ou ajuste atualiza o saldo e o custo médio ponderado automaticamente, com rastreio completo de movimentações no kardex.",
+      "Emita notas de balcão e operações interestaduais com pré-validação tributária antes de enviar à SEFAZ e fila automática de contingência.",
     itens: [
-      "Kardex detalhado por produto",
-      "Markup e margem recalculados na hora",
-      "Curva ABC e alertas de estoque mínimo",
+      "NFC-e (65), NF-e (55) e MDF-e com DAMDFE",
+      "Entrada por XML e chave de 44 dígitos",
+      "Regras por MEI, Simples Nacional e Presumido",
     ],
     span: "lg:col-span-5",
     destaque: false,
   },
   {
-    id: "fiscal" as TourModuloId,
+    id: "app" as TourModuloId,
     numero: "03.",
-    titulo: "Fiscal, XML e Reforma 2026–2033",
-    subtitulo: "Entrada ágil pela SEFAZ e conferência tributária",
+    titulo: "App Android NKWAY (nkway-App)",
+    subtitulo: "PDV de mão integrado ao mesmo PostgreSQL do sistema",
     descricao:
-      "Importe notas de compra por XML ou chave de acesso, mantenha NCM, CEST e CFOP padronizados e acompanhe a transição IBS/CBS.",
+      "Venda pelo celular com leitor de código de barras na câmera, catálogo em SQLite offline, Pix com QR Code da empresa e controle de caixa.",
     itens: [
-      "Importação por XML da SEFAZ",
-      "Tabelas NCM, CEST e perfil tributário",
-      "Emissão de NFC-e, NF-e e MDF-e com DAMDFE",
+      "Leitura de código de barras pela câmera",
+      "Fila offline com sincronização segura via HTTPS",
+      "Abertura, fechamento de caixa e recibo no celular",
     ],
     span: "lg:col-span-5",
     destaque: false,
@@ -61,14 +68,15 @@ const SOLUCOES_GRADE = [
   {
     id: "financeiro" as TourModuloId,
     numero: "04.",
-    titulo: "Financeiro e Multiempresa",
-    subtitulo: "Visão clara de caixa, títulos e unidades",
+    titulo: "Reforma Tributária 2027 e Financeiro",
+    subtitulo: "Estrutura pronta para IBS/CBS, custo médio e contas",
     descricao:
-      "Centralize contas a pagar e receber com baixa de títulos, acompanhe o fechamento diário do caixa e opere várias lojas com dados isolados.",
+      "Mantenha NCM, CEST, CFOP e alíquotas de IBS e CBS em perfis centralizados enquanto acompanha kardex, margem e contas a pagar/receber.",
     itens: [
-      "Contas a pagar e receber com baixa",
-      "Relatórios gerenciais e exportação CSV",
-      "Isolamento completo por CNPJ no banco",
+      "Perfis fiscais com campos de IBS e CBS (2026–2033)",
+      "Transparência tributária (Lei 12.741) por item",
+      "Kardex, custo médio ponderado e baixa de títulos",
+      "Isolamento completo por CNPJ e multiempresa",
     ],
     span: "lg:col-span-7",
     destaque: false,
@@ -89,71 +97,100 @@ const TOUR_MODULOS: Record<
   pdv: {
     titulo: "Operação de Frente de Caixa (PDV)",
     icone: "caixa",
-    objetivo: "Registrar vendas no balcão em segundos, inclusive offline e com app Android.",
+    objetivo: "Registrar vendas no balcão em segundos, com teclado ágil e conferência de caixa.",
     fluxo: [
       "Leia o código de barras ou busque o produto por SKU numérico e nome.",
       "Aplique desconto no total ou divida entre dinheiro, Pix, débito e crédito.",
-      "Finalize em F10 e emita o cupom 80 mm ou DAV para entrega.",
+      "Finalize em F10 para emitir o cupom 80 mm, DAV ou enviar a NFC-e.",
     ],
     resultado: "Fila de caixa ágil e conferência cega na troca de turno.",
-    metrica: "100% operacional offline-first com sincronização segura",
-  },
-  estoque: {
-    titulo: "Entrada por XML e Custo Médio",
-    icone: "caixaEstoque",
-    objetivo: "Transformar a nota de compra do fornecedor em estoque e preço atualizado.",
-    fluxo: [
-      "Carregue o XML da NF-e de compra ou digite a chave de 44 dígitos.",
-      "Vincule os itens aos produtos internos ou cadastre novos em lote.",
-      "Revise custo unitário, markup e margem com atualização automática do kardex.",
-    ],
-    resultado: "Fim dos furos de inventário e da precificação manual no escuro.",
-    metrica: "Custo médio ponderado e histórico completo por item",
+    metrica: "Integrado ao estoque, ao financeiro e ao app Android",
   },
   fiscal: {
-    titulo: "Emissão e Parametrização Fiscal",
+    titulo: "Emissão Fiscal e Reforma Tributária 2027",
     icone: "documento",
-    objetivo: "Manter documentos fiscais e tributação alinhados do Simples ao Presumido.",
+    objetivo: "Emitir documentos fiscais sem rejeição e atravessar a transição IBS/CBS sem retrabalho.",
     fluxo: [
-      "Configure ambiente, séries e regime tributário (MEI, Simples ou Presumido).",
-      "Valide NCM, CEST, CFOP e alíquotas IBS/CBS na ficha tributária do produto.",
-      "Gere NFC-e, NF-e ou MDF-e com pré-validação antes da transmissão.",
+      "Configure série, certificado A1 e regime tributário (MEI, Simples ou Presumido).",
+      "Padronize NCM, CEST, CFOP e as alíquotas de IBS e CBS em perfis por grupo de produtos.",
+      "Transmita NFC-e, NF-e ou MDF-e com pré-auditoria e fila de contingência se a SEFAZ oscilar.",
     ],
-    resultado: "Menos rejeições fiscais e preparo gradual para a Reforma Tributária.",
-    metrica: "Regras fiscais preparadas para o cronograma 2026–2033",
+    resultado: "Menos notas rejeitadas e base fiscal preparada para a virada de 2027.",
+    metrica: "Cronograma tributário acompanhado de 2026 a 2033",
+  },
+  app: {
+    titulo: "PDV de Mão no App Android (nkway-App)",
+    icone: "raio",
+    objetivo: "Levar o catálogo, a leitura de código de barras e a venda em Pix para qualquer lugar da loja.",
+    fluxo: [
+      "Entre com a mesma conta do sistema web ou crie sua empresa direto pelo celular.",
+      "Escaneie produtos com a câmera, monte o carrinho e gere o QR Code Pix da empresa.",
+      "Continue vendendo mesmo sem internet: o app sincroniza a fila ao reconectar.",
+    ],
+    resultado: "Atendimento móvel no salão ou entrega usando o mesmo estoque do balcão.",
+    metrica: "Token seguro via HTTPS sem expor banco ou certificado no aparelho",
   },
   financeiro: {
-    titulo: "Gestão Financeira e Transporte",
+    titulo: "XML de Compra, Estoque e Financeiro",
     icone: "carteira",
-    objetivo: "Integrar o faturamento do balcão ao contas a receber, pagar e fretes.",
+    objetivo: "Transformar cada nota de fornecedor em estoque, custo médio e contas a pagar.",
     fluxo: [
-      "Receba lançamentos automáticos das vendas a prazo e das compras por XML.",
-      "Efetue baixas parciais ou totais de títulos com controle por caixa.",
-      "Acompanhe curvas ABC, despesas e emissões de MDF-e por veículo/motorista.",
+      "Importe o XML da NF-e de compra ou consulte pela chave de 44 dígitos.",
+      "Revise custo unitário, markup e margem com atualização automática no kardex.",
+      "Acompanhe baixas parciais ou totais, fluxo de caixa e relatórios em CSV.",
     ],
-    resultado: "Decisões apoiadas em margem real e fluxo de caixa atualizado.",
-    metrica: "Relatórios exportáveis em CSV e auditoria por usuário",
+    resultado: "Margem real protegida e fim das planilhas paralelas.",
+    metrica: "Custo médio ponderado e histórico auditável por usuário",
   },
 };
+
+const CRONOGRAMA_REFORMA = [
+  {
+    fase: "2026",
+    titulo: "Alíquotas de teste no documento",
+    texto:
+      "Validação inicial das alíquotas de referência de IBS e CBS com destaque informativo e cálculo estimado pela Lei 12.741.",
+  },
+  {
+    fase: "2027",
+    titulo: "Entrada efetiva da CBS e ajustes por NCM",
+    texto:
+      "Início da substituição de PIS/COFINS pela CBS federal, exigindo cadastros com NCM, CEST e perfis tributários atualizados em lote.",
+  },
+  {
+    fase: "2029–2033",
+    titulo: "Transição gradual do ICMS e ISS para o IBS",
+    texto:
+      "Redução progressiva dos tributos antigos e consolidação do IBS estadual/municipal sem precisar recadastrar seus produtos.",
+  },
+];
+
+const RECURSOS_APP = [
+  "Leitor de código de barras nativo usando a câmera do Android",
+  "Catálogo e fila de vendas armazenados localmente (SQLite offline)",
+  "Recebimento em dinheiro com troco, cartão e Pix com QR Code da empresa",
+  "Abertura, conferência e fechamento de caixa sincronizados em tempo real",
+  "Acesso direto às telas completas do NKWAY web dentro da mesma sessão",
+];
 
 const SEGMENTOS = [
   {
     titulo: "Mercados e Mercearias",
     icone: "caixa",
     texto:
-      "Comece com catálogo inicial pronto, leitor de código de barras, controle de validade de orçamento e fechamento rápido por operador.",
+      "Comece com catálogo inicial pronto, leitor de código de barras no balcão ou celular e fechamento rápido por operador.",
   },
   {
     titulo: "Autopeças, Lojas e Materiais",
     icone: "etiqueta",
     texto:
-      "Controle milhares de itens por código interno único, markup instantâneo, histórico de preços e consulta ágil de NCM e CEST.",
+      "Controle milhares de itens por código interno, markup instantâneo, entrada por XML e conferência ágil de NCM e CEST.",
   },
   {
     titulo: "Distribuidoras e Frotas Próprias",
     icone: "caminhoes",
     texto:
-      "Emita NF-e de saída e MDF-e com DAMDFE, controle títulos a receber e acompanhe todas as filiais em um único painel.",
+      "Emita NF-e de saída e MDF-e com DAMDFE, controle títulos a receber e acompanhe múltiplas filiais no mesmo painel.",
   },
 ];
 
@@ -219,6 +256,9 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
   }
 
   const tour = TOUR_MODULOS[moduloAtivo];
+  const planoApp = planoById("app");
+  const planoTeste = PLANOS_CFG[1] ?? PLANOS_CFG[0];
+  const todosPlanos = [...PLANOS_CFG, planoApp];
 
   return (
     <div className="min-h-screen bg-[#f4f6f8] text-ink-800">
@@ -241,7 +281,7 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
 
           <nav
             aria-label="Navegação institucional"
-            className="hidden md:flex items-center gap-7 text-[13.5px] font-medium text-ink-600"
+            className="hidden md:flex items-center gap-6 text-[13.5px] font-medium text-ink-600"
           >
             <a
               href="#solucoes"
@@ -250,16 +290,22 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
               Soluções
             </a>
             <a
-              href="#plataforma"
+              href="#fiscal-reforma"
               className="hover:text-ink-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Plataforma
+              Fiscal 2027
             </a>
             <a
-              href="#segmentos"
+              href="#app-android"
               className="hover:text-ink-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Segmentos
+              App Android
+            </a>
+            <a
+              href="#planos"
+              className="hover:text-ink-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Planos
             </a>
             <a
               href="#acesso-portal"
@@ -269,7 +315,7 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
               }}
               className="hover:text-ink-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Criar empresa
+              Teste 14 dias
             </a>
           </nav>
 
@@ -305,18 +351,18 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
           {/* Coluna Esquerda: Posicionamento Executivo */}
           <div className="space-y-6 lg:col-span-7">
             <p className="text-[13px] font-medium text-[#66CB66]">
-              Sistema de Gestão Empresarial · ERP, PDV e Fiscal
+              ERP Web + App Android · PDV, Emissão Fiscal e Reforma Tributária 2027
             </p>
 
             <h1 className="max-w-2xl text-[clamp(2rem,3.6vw,3.15rem)] font-bold leading-[1.08] tracking-[-0.025em] [text-wrap:balance]">
-              A plataforma de gestão que conecta{" "}
-              <span className="text-[#66CB66]">caixa, estoque e fiscal.</span>
+              Gestão completa do balcão ao fiscal,{" "}
+              <span className="text-[#66CB66]">pronta para a virada de 2027.</span>
             </h1>
 
             <p className="max-w-xl text-[15px] leading-relaxed text-slate-300">
-              Da abertura do balcão à emissão da nota: frente de caixa ágil no teclado, entrada de
-              mercadoria por XML da SEFAZ, custo médio ponderado, kardex completo e financeiro
-              integrado em um só ambiente.
+              Conecte PDV rápido, app Android com leitor de código de barras, entrada por XML da
+              SEFAZ, custo médio, financeiro e emissor de NFC-e, NF-e e MDF-e já estruturado para
+              IBS e CBS.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -325,34 +371,34 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
                 onClick={() => focarAcesso("criar")}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#66CB66] px-5 py-2.5 text-[13.5px] font-bold text-[#1C2430] transition-colors hover:bg-[#57ba57] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span>Começar teste de 14 dias</span>
+                <span>Testar 14 dias grátis</span>
                 <Icon name="seta" className="size-4" />
               </button>
               <a
-                href="#plataforma"
+                href="#planos"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/20 bg-white/5 px-5 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
               >
-                <span>Explorar módulos</span>
+                <span>Ver planos e valores</span>
               </a>
             </div>
 
             <div className="grid grid-cols-1 gap-4 border-t border-white/15 pt-6 sm:grid-cols-3">
               <div>
-                <div className="tabular text-lg font-bold text-white">PDV + Offline</div>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-slate-300">
-                  Venda pelo teclado e cupom térmico 80 mm mesmo sem sinal.
-                </p>
-              </div>
-              <div>
-                <div className="tabular text-lg font-bold text-white">XML SEFAZ</div>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-slate-300">
-                  Atualize estoque, custo médio e contas a pagar em lote.
-                </p>
-              </div>
-              <div>
                 <div className="tabular text-lg font-bold text-white">14 dias livres</div>
                 <p className="mt-0.5 text-[12.5px] leading-snug text-slate-300">
-                  Plano {PLANOS_CFG[1].nome} liberado para validar sua operação.
+                  Teste completo no plano {planoTeste.nome} sem cadastrar cartão.
+                </p>
+              </div>
+              <div>
+                <div className="tabular text-lg font-bold text-white">NFC-e · NF-e · MDF-e</div>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-slate-300">
+                  Emissão com pré-auditoria e campos de IBS/CBS para 2027.
+                </p>
+              </div>
+              <div>
+                <div className="tabular text-lg font-bold text-white">App Android</div>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-slate-300">
+                  PDV no celular (nkway-App) com câmera e venda offline.
                 </p>
               </div>
             </div>
@@ -364,17 +410,16 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-[17px] font-bold tracking-tight text-ink-900">
-                    {aba === "entrar" ? "Entrar na plataforma" : "Cadastrar empresa"}
+                    {aba === "entrar" ? "Entrar na plataforma" : "Criar empresa · 14 dias grátis"}
                   </h2>
                   <p className="text-[12px] text-ink-400">
                     {aba === "entrar"
-                      ? "Acesse seu ambiente multiempresa com segurança."
-                      : "Crie seu CNPJ de operação em menos de 1 minuto."}
+                      ? "Mesmo acesso para o sistema web e app Android."
+                      : `Comece agora no teste de 14 dias do plano ${planoTeste.nome}.`}
                   </p>
                 </div>
               </div>
 
-              {/* Controle segmentado funcional (Entrar | Criar empresa) */}
               <div
                 role="tablist"
                 aria-label="Modo de acesso"
@@ -532,9 +577,9 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
                     </span>
                   </label>
                   <p className="text-[11.5px] leading-snug text-ink-400">
-                    O acesso inicia no período de testes do plano{" "}
-                    <b className="text-ink-700">{PLANOS_CFG[1].nome}</b> por 14 dias com fiscal,
-                    XML e financeiro liberados.
+                    Teste grátis de 14 dias no plano{" "}
+                    <b className="text-ink-700">{planoTeste.nome}</b> com fiscal, XML e financeiro
+                    liberados. Depois você escolhe o plano ideal.
                   </p>
                 </div>
               )}
@@ -559,7 +604,7 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
                   ? "Aguarde…"
                   : aba === "entrar"
                     ? "Entrar no sistema"
-                    : "Criar conta e entrar"}
+                    : "Ativar 14 dias grátis"}
               </Button>
 
               {aba === "entrar" && temDemo && (
@@ -591,11 +636,11 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
         <div className="max-w-2xl space-y-2">
           <p className="text-[13px] font-semibold text-way-700">Soluções integradas</p>
           <h2 className="text-[clamp(1.6rem,2.6vw,2.25rem)] font-bold tracking-[-0.02em] text-ink-900 [text-wrap:balance]">
-            Soluções da plataforma de gestão NKWAY
+            Tudo o que sua loja precisa do balcão ao fisco
           </h2>
           <p className="text-[14.5px] leading-relaxed text-ink-500">
-            Cada módulo conversa com o estoque, o financeiro e o fiscal em tempo real para eliminar
-            retrabalho entre o balcão e o escritório.
+            Cada módulo conversa com o estoque, o financeiro, o aplicativo Android e o emissor fiscal
+            em tempo real no mesmo banco de dados.
           </p>
         </div>
 
@@ -612,16 +657,14 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
               )}
             >
               <div className="space-y-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3
-                    className={cn(
-                      "text-lg font-bold tracking-tight",
-                      item.destaque ? "text-white" : "text-ink-900",
-                    )}
-                  >
-                    {item.numero} {item.titulo}
-                  </h3>
-                </div>
+                <h3
+                  className={cn(
+                    "text-lg font-bold tracking-tight",
+                    item.destaque ? "text-white" : "text-ink-900",
+                  )}
+                >
+                  {item.numero} {item.titulo}
+                </h3>
                 <p
                   className={cn(
                     "text-[13px] font-medium",
@@ -675,7 +718,7 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
                       ?.scrollIntoView({ behavior: "smooth", block: "start" });
                   }}
                   className={cn(
-                    "inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer",
+                    "inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer whitespace-nowrap",
                     item.destaque
                       ? "text-[#66CB66] hover:underline"
                       : "text-way-700 hover:underline",
@@ -689,13 +732,13 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
                   type="button"
                   onClick={() => focarAcesso("criar")}
                   className={cn(
-                    "text-[12.5px] font-medium cursor-pointer",
+                    "text-[12.5px] font-medium cursor-pointer whitespace-nowrap",
                     item.destaque
                       ? "text-slate-300 hover:text-white"
                       : "text-ink-500 hover:text-ink-900",
                   )}
                 >
-                  Testar grátis
+                  Testar 14 dias grátis
                 </button>
               </div>
             </article>
@@ -703,115 +746,382 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
         </div>
       </section>
 
-      {/* 4. Tour Interativo da Plataforma */}
-      <section id="plataforma" className="border-y border-ink-100 bg-white">
+      {/* 4. Emissão Fiscal & Reforma Tributária 2027 */}
+      <section id="fiscal-reforma" className="border-y border-ink-100 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl space-y-2">
-              <p className="text-[13px] font-semibold text-way-700">Tour pela operação</p>
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-5 lg:col-span-6">
+              <p className="text-[13px] font-semibold text-way-700">
+                Conformidade SEFAZ e transição IBS / CBS
+              </p>
               <h2 className="text-[clamp(1.6rem,2.6vw,2.25rem)] font-bold tracking-[-0.02em] text-ink-900 [text-wrap:balance]">
-                Explore nossa plataforma com um tour prático
+                Emissão fiscal segura hoje e preparada para a Reforma Tributária de 2027
               </h2>
-            </div>
+              <p className="text-[14.5px] leading-relaxed text-ink-500">
+                Com a virada tributária entre 2026 e 2027, a entrada da CBS e a transição para o IBS
+                exigem cadastros limpos por NCM, CEST e CFOP. No NKWAY, você parametriza regras em
+                perfis tributários reutilizáveis sem parar a operação nem editar produto por produto.
+              </p>
 
-            <div
-              role="tablist"
-              aria-label="Módulos do tour"
-              className="flex flex-wrap gap-1.5 rounded-xl bg-ink-50 p-1.5"
-            >
-              {(
-                [
-                  { id: "pdv", label: "PDV Rápido" },
-                  { id: "estoque", label: "XML & Estoque" },
-                  { id: "fiscal", label: "Fiscal & NCM" },
-                  { id: "financeiro", label: "Financeiro" },
-                ] as { id: TourModuloId; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={moduloAtivo === tab.id}
-                  onClick={() => setModuloAtivo(tab.id)}
-                  className={cn(
-                    "min-h-[38px] rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold transition whitespace-nowrap cursor-pointer",
-                    moduloAtivo === tab.id
-                      ? "bg-[#1C2430] text-white"
-                      : "text-ink-600 hover:text-ink-900",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-8 rounded-2xl border border-ink-100 bg-[#f8fafc] p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
-            <div className="space-y-4 lg:col-span-7">
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-xl bg-way-50 text-way-700">
-                  <Icon name={tour.icone} className="size-5" />
-                </span>
-                <div>
-                  <h3 className="text-lg font-bold text-ink-900">{tour.titulo}</h3>
-                  <p className="text-[13px] text-ink-500">{tour.objetivo}</p>
+              <div className="grid grid-cols-1 gap-4 border-t border-ink-100 pt-5 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <h3 className="text-[14px] font-bold text-ink-900">Emissão completa</h3>
+                  <p className="text-[13px] leading-relaxed text-ink-500">
+                    NFC-e no balcão, NF-e modelo 55, MDF-e com DAMDFE para carga própria e DF-e para
+                    capturar notas emitidas contra o seu CNPJ.
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-[14px] font-bold text-ink-900">Auditoria pré-envio</h3>
+                  <p className="text-[13px] leading-relaxed text-ink-500">
+                    Validação de chave de 44 dígitos, CST/CSOSN, numeração por série, certificado A1 e
+                    contingência automática quando a SEFAZ oscila.
+                  </p>
                 </div>
               </div>
+            </div>
 
-              <ol className="space-y-3 pt-2">
-                {tour.fluxo.map((passo, idx) => (
-                  <li
-                    key={passo}
-                    className="flex items-start gap-3 rounded-xl border border-ink-100 bg-white px-4 py-3 text-[13.5px] text-ink-700"
-                  >
-                    <span className="tabular font-mono text-[12px] font-bold text-way-700">
-                      0{idx + 1}.
-                    </span>
-                    <span>{passo}</span>
+            <div className="rounded-2xl border border-ink-100 bg-[#f8fafc] p-6 lg:col-span-6">
+              <div className="mb-4 flex items-center justify-between gap-3 border-b border-ink-100 pb-3">
+                <h3 className="text-base font-bold text-ink-900">
+                  Cronograma da Reforma Tributária no NKWAY
+                </h3>
+                <span className="tabular text-[12px] font-semibold text-way-700">2026 → 2033</span>
+              </div>
+
+              <ol className="divide-y divide-ink-100">
+                {CRONOGRAMA_REFORMA.map((etapa) => (
+                  <li key={etapa.fase} className="grid grid-cols-1 gap-2 py-4 first:pt-1 last:pb-1 sm:grid-cols-12 sm:gap-4">
+                    <div className="tabular font-mono text-[13px] font-bold text-[#1C2430] sm:col-span-3">
+                      {etapa.fase}
+                    </div>
+                    <div className="space-y-1 sm:col-span-9">
+                      <p className="text-[13.5px] font-bold text-ink-900">{etapa.titulo}</p>
+                      <p className="text-[13px] leading-relaxed text-ink-500">{etapa.texto}</p>
+                    </div>
                   </li>
                 ))}
               </ol>
             </div>
+          </div>
+        </div>
+      </section>
 
-            <div className="space-y-5 rounded-xl border border-ink-100 bg-white p-6 lg:col-span-5">
-              <div>
-                <p className="text-[12px] font-semibold text-way-700">Resultado operacional</p>
-                <p className="mt-1 text-base font-bold text-ink-900">{tour.resultado}</p>
+      {/* 5. App Android NKWAY (nkway-App) */}
+      <section id="app-android" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="grid grid-cols-1 gap-10 rounded-2xl border border-[#2B3A54] bg-[#1C2430] p-6 text-white sm:p-10 lg:grid-cols-12 lg:items-center">
+          <div className="space-y-5 lg:col-span-7">
+            <p className="text-[13px] font-semibold text-[#66CB66]">
+              Aplicativo Android · Repositório nkway-App (br.com.nkway.app)
+            </p>
+            <h2 className="text-[clamp(1.6rem,2.5vw,2.2rem)] font-bold tracking-[-0.02em] [text-wrap:balance]">
+              PDV de mão no Android conectado direto ao seu servidor NKWAY
+            </h2>
+            <p className="text-[14.5px] leading-relaxed text-slate-300">
+              Para quem atende no corredor da loja, na entrega ou no balcão sem PC por perto: o
+              aplicativo trabalha com catálogo offline no aparelho e envia vendas, caixa e cobranças
+              Pix por conexão segura ao mesmo banco PostgreSQL do ERP web.
+            </p>
+
+            <ul className="space-y-2.5 text-[13.5px] text-slate-200">
+              {RECURSOS_APP.map((item) => (
+                <li key={item} className="flex items-start gap-2.5">
+                  <Icon name="check" className="mt-0.5 size-4 shrink-0 text-[#66CB66]" strokeWidth={2.4} />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => focarAcesso("criar")}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#66CB66] px-5 py-2 text-[13px] font-bold text-[#1C2430] transition-colors hover:bg-[#57ba57] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>Criar conta para usar no App</span>
+                <Icon name="seta" className="size-4" />
+              </button>
+              <a
+                href="#planos"
+                className="inline-flex min-h-[42px] items-center rounded-lg border border-white/20 px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
+              >
+                Ver plano {planoApp.nome} ({moeda(planoApp.preco)}/mês)
+              </a>
+            </div>
+          </div>
+
+          {/* Prévia limpa do fluxo no App Android */}
+          <div className="lg:col-span-5">
+            <div className="mx-auto max-w-sm rounded-2xl border border-white/15 bg-[#2B3A54]/70 p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-white/15 pb-3 text-[12px]">
+                <span className="font-bold text-white">NKWAY Vendas · Android</span>
+                <span className="font-mono text-[#66CB66]">SQLite + HTTPS</span>
               </div>
-              <div className="border-t border-ink-100 pt-4">
-                <p className="text-[12px] text-ink-400">Capacidade do módulo</p>
-                <p className="tabular mt-1 text-[13.5px] font-semibold text-ink-800">
-                  {tour.metrica}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2.5 pt-1">
-                <Button
-                  className="min-h-[42px] flex-1 cursor-pointer"
-                  onClick={() => focarAcesso("criar")}
-                  icone="seta"
-                >
-                  Criar empresa agora
-                </Button>
-                {temDemo && (
-                  <Button
-                    variante="secundario"
-                    className="min-h-[42px] cursor-pointer"
-                    onClick={() => {
-                      set("email", DEMO.email);
-                      set("senha", DEMO.senha);
-                      focarAcesso("entrar");
-                    }}
-                  >
-                    Usar conta demo
-                  </Button>
-                )}
+
+              <div className="space-y-2.5 text-[12.5px]">
+                <div className="flex items-center justify-between text-slate-200">
+                  <span>01. Leitura câmera / código EAN</span>
+                  <span className="tabular font-mono text-white">7891000100103</span>
+                </div>
+                <div className="flex items-center justify-between text-slate-200">
+                  <span>02. Carrinho e desconto no item</span>
+                  <span className="tabular font-semibold text-white">3 itens · R$ 148,50</span>
+                </div>
+                <div className="flex items-center justify-between text-slate-200">
+                  <span>03. Cobrança Pix QR Code / Cartão</span>
+                  <span className="font-semibold text-[#66CB66]">Recibo pronto</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-white/15 pt-3 text-slate-300">
+                  <span>Sincronização com o ERP web</span>
+                  <span className="tabular font-mono text-white">/api/mobile/*</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5. Segmentos e Conversão Final */}
+      {/* 6. Planos e Teste Grátis de 14 Dias */}
+      <section id="planos" className="border-y border-ink-100 bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-[13px] font-semibold text-way-700">
+                Planos transparentes · 14 dias grátis para começar
+              </p>
+              <h2 className="text-[clamp(1.6rem,2.6vw,2.25rem)] font-bold tracking-[-0.02em] text-ink-900 [text-wrap:balance]">
+                Comece grátis por 14 dias e escolha o plano no seu ritmo
+              </h2>
+              <p className="text-[14.5px] leading-relaxed text-ink-500">
+                Ao criar sua empresa, você ganha <b className="text-ink-800">14 dias livres</b> no
+                plano <b className="text-ink-800">{planoTeste.nome}</b> para testar emissão fiscal,
+                XML e financeiro sem compromisso. Depois, continue no plano gratuito MEI ou evolua
+                conforme a loja crescer.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {todosPlanos.map((plano) => {
+              const ehTrial = plano.id === "me";
+              const ehApp = plano.id === "app";
+              const ehGratis = plano.preco === 0;
+
+              return (
+                <article
+                  key={plano.id}
+                  className={cn(
+                    "flex flex-col justify-between rounded-2xl border p-6 transition-colors",
+                    ehTrial
+                      ? "border-[#2B3A54] bg-[#1C2430] text-white"
+                      : "border-ink-100 bg-[#f8fafc] text-ink-900",
+                  )}
+                >
+                  <div className="space-y-4">
+                    <div className="space-y-1">
+                      <p
+                        className={cn(
+                          "text-[12px] font-semibold",
+                          ehTrial ? "text-[#66CB66]" : "text-way-700",
+                        )}
+                      >
+                        {ehTrial
+                          ? "14 dias grátis ao cadastrar"
+                          : ehApp
+                            ? "Aplicativo Android (nkway-App)"
+                            : ehGratis
+                              ? "Plano gratuito permanente"
+                              : "Multiloja e alto volume"}
+                      </p>
+                      <h3
+                        className={cn(
+                          "text-lg font-bold tracking-tight",
+                          ehTrial ? "text-white" : "text-ink-900",
+                        )}
+                      >
+                        {plano.nome}
+                      </h3>
+                    </div>
+
+                    <div className="border-y border-current/10 py-3">
+                      <div className="flex items-baseline gap-1.5">
+                        <span
+                          className={cn(
+                            "tabular text-2xl font-extrabold tracking-tight",
+                            ehTrial ? "text-white" : "text-ink-900",
+                          )}
+                        >
+                          {ehGratis ? "R$ 0" : moeda(plano.preco)}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-[12px]",
+                            ehTrial ? "text-slate-300" : "text-ink-500",
+                          )}
+                        >
+                          {ehGratis ? "/ para sempre" : "/ mês"}
+                        </span>
+                      </div>
+                      <p
+                        className={cn(
+                          "tabular mt-1 text-[12px]",
+                          ehTrial ? "text-slate-300" : "text-ink-500",
+                        )}
+                      >
+                        Até {plano.limiteProdutos.toLocaleString("pt-BR")} produtos ·{" "}
+                        {plano.limiteUsuarios}{" "}
+                        {plano.limiteUsuarios === 1 ? "usuário" : "usuários"}
+                      </p>
+                    </div>
+
+                    <ul
+                      className={cn(
+                        "space-y-2 text-[12.5px]",
+                        ehTrial ? "text-slate-200" : "text-ink-700",
+                      )}
+                    >
+                      {plano.recursos.map((recurso) => (
+                        <li key={recurso} className="flex items-start gap-2">
+                          <Icon
+                            name="check"
+                            className={cn(
+                              "mt-0.5 size-3.5 shrink-0",
+                              ehTrial ? "text-[#66CB66]" : "text-way-600",
+                            )}
+                            strokeWidth={2.4}
+                          />
+                          <span>{recurso}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => focarAcesso("criar")}
+                    className={cn(
+                      "mt-6 min-h-[42px] w-full rounded-lg px-4 py-2 text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer",
+                      ehTrial
+                        ? "bg-[#66CB66] text-[#1C2430] hover:bg-[#57ba57]"
+                        : "bg-[#1C2430] text-white hover:bg-[#2B3A54]",
+                    )}
+                  >
+                    {ehTrial ? "Iniciar 14 dias grátis" : "Começar teste grátis"}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Tour Interativo da Plataforma */}
+      <section id="plataforma" className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-2xl space-y-2">
+            <p className="text-[13px] font-semibold text-way-700">Tour pela operação</p>
+            <h2 className="text-[clamp(1.6rem,2.6vw,2.25rem)] font-bold tracking-[-0.02em] text-ink-900 [text-wrap:balance]">
+              Explore cada módulo antes mesmo de entrar
+            </h2>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Módulos do tour"
+            className="flex flex-wrap gap-1.5 rounded-xl bg-ink-50 p-1.5"
+          >
+            {(
+              [
+                { id: "pdv", label: "PDV Rápido" },
+                { id: "fiscal", label: "Fiscal & 2027" },
+                { id: "app", label: "App Android" },
+                { id: "financeiro", label: "XML & Financeiro" },
+              ] as { id: TourModuloId; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={moduloAtivo === tab.id}
+                onClick={() => setModuloAtivo(tab.id)}
+                className={cn(
+                  "min-h-[38px] rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold transition whitespace-nowrap cursor-pointer",
+                  moduloAtivo === tab.id
+                    ? "bg-[#1C2430] text-white"
+                    : "text-ink-600 hover:text-ink-900",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-8 rounded-2xl border border-ink-100 bg-white p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 place-items-center rounded-xl bg-way-50 text-way-700">
+                <Icon name={tour.icone} className="size-5" />
+              </span>
+              <div>
+                <h3 className="text-lg font-bold text-ink-900">{tour.titulo}</h3>
+                <p className="text-[13px] text-ink-500">{tour.objetivo}</p>
+              </div>
+            </div>
+
+            <ol className="space-y-3 pt-2">
+              {tour.fluxo.map((passo, idx) => (
+                <li
+                  key={passo}
+                  className="flex items-start gap-3 rounded-xl border border-ink-100 bg-[#f8fafc] px-4 py-3 text-[13.5px] text-ink-700"
+                >
+                  <span className="tabular font-mono text-[12px] font-bold text-way-700">
+                    0{idx + 1}.
+                  </span>
+                  <span>{passo}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="space-y-5 rounded-xl border border-ink-100 bg-[#f8fafc] p-6 lg:col-span-5">
+            <div>
+              <p className="text-[12px] font-semibold text-way-700">Resultado operacional</p>
+              <p className="mt-1 text-base font-bold text-ink-900">{tour.resultado}</p>
+            </div>
+            <div className="border-t border-ink-100 pt-4">
+              <p className="text-[12px] text-ink-400">Capacidade do módulo</p>
+              <p className="tabular mt-1 text-[13.5px] font-semibold text-ink-800">
+                {tour.metrica}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <Button
+                className="min-h-[42px] flex-1 cursor-pointer"
+                onClick={() => focarAcesso("criar")}
+                icone="seta"
+              >
+                Testar 14 dias grátis
+              </Button>
+              {temDemo && (
+                <Button
+                  variante="secundario"
+                  className="min-h-[42px] cursor-pointer"
+                  onClick={() => {
+                    set("email", DEMO.email);
+                    set("senha", DEMO.senha);
+                    focarAcesso("entrar");
+                  }}
+                >
+                  Usar conta demo
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 8. Segmentos e Conversão Final */}
       <section id="segmentos" className="bg-[#1C2430] text-white">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/15 pb-8">
@@ -847,17 +1157,19 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
         </div>
       </section>
 
-      {/* 6. Rodapé Silencioso */}
+      {/* 9. Rodapé Silencioso */}
       <footer className="border-t border-ink-100 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-[12px] text-ink-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-2 font-semibold text-ink-800">
             <span>NKWAY ERP &amp; PDV</span>
             <span aria-hidden="true">·</span>
-            <span className="font-normal text-ink-400">Next.js + PostgreSQL multiempresa</span>
+            <span className="font-normal text-ink-400">
+              Web Next.js + App Android (nkway-App) · PostgreSQL multiempresa
+            </span>
           </div>
           <p className="leading-relaxed text-ink-400">
-            Dados por empresa com isolamento no Postgres. A emissão fiscal em homologação requer
-            certificado A1 homologado para valor jurídico.
+            Dados por empresa com isolamento no Postgres. A emissão fiscal com valor jurídico requer
+            certificado A1 configurado na empresa.
           </p>
         </div>
       </footer>
