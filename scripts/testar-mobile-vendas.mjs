@@ -10,6 +10,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+
+/** IP de teste único por requisição: bucket de rate-limit isolado (como atrás de proxy). */
+const randomIP = () => `10.${randomBytes(1).readUInt8(0) % 254 + 1}.${randomBytes(1).readUInt8(0)}.${randomBytes(1).readUInt8(0)}`;
 import dotenv from "dotenv";
 import pg from "pg";
 
@@ -41,8 +44,8 @@ if (!servidorNoAr) {
   const P = {}; // produtos por nome
   let CLI;
   const cnpj = () => String(Math.floor(Math.random() * 1e14)).padStart(14, "0");
-  const login = async (email) => { const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, senha: SENHA }) }); const j = await r.json(); return j.token; };
-  const post = async (token, body) => { const r = await fetch(`${BASE}/api/mobile/vendas`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+  const login = async (email) => { const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "X-Forwarded-For": randomIP(), "content-type": "application/json" }, body: JSON.stringify({ email, senha: SENHA }) }); const j = await r.json(); return j.token; };
+  const post = async (token, body) => { const r = await fetch(`${BASE}/api/mobile/vendas`, { method: "POST", headers: { "X-Forwarded-For": randomIP(), "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
   const estoque = async (id) => Number((await pool.query("select estoque from nk_produto where id=$1", [id])).rows[0].estoque);
   const q1 = async (sql, params) => (await pool.query(sql, params)).rows[0];
 
@@ -67,7 +70,7 @@ if (!servidorNoAr) {
     await caso("sem token e com token inválido → 401; corpo lixo → 400 (sem 500)", async () => {
       assert.equal((await post(null, { tipo: "dav", itens: [item("P1", 1, 10)] })).status, 401);
       assert.equal((await post("lixo", { tipo: "dav", itens: [item("P1", 1, 10)] })).status, 401);
-      const r = await fetch(`${BASE}/api/mobile/vendas`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tokAdm}` }, body: "não-json" });
+      const r = await fetch(`${BASE}/api/mobile/vendas`, { method: "POST", headers: { "X-Forwarded-For": randomIP(), "content-type": "application/json", authorization: `Bearer ${tokAdm}` }, body: "não-json" });
       assert.equal(r.status, 400);
     });
     await caso("DAV mobile (vendedor, dav.criar) → ok, sem baixa de estoque e sem caixa", async () => {

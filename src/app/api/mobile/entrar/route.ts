@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { empresas } from "@/db/schema";
 import { TTL_MOBILE_SEGUNDOS, assinarTokenMobile } from "@/lib/mobileToken";
 import { autenticarMobile, dtoEmpresa, dtoUsuario, registrarLoginMobile } from "@/server/mobileCore";
+import { consumoRate, ipDe, MENSAGEM_RATE_LIMIT } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,6 +22,9 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, erro: "Corpo inválido." }, { status: 400, headers: SEM_CACHE });
   }
   try {
+    const ip = ipDe(request.headers);
+    const consumo = consumoRate(`login:${ip}`, 10, 60_000);
+    if (!consumo.permitido) return Response.json({ ok: false, erro: MENSAGEM_RATE_LIMIT }, { status: 429, headers: SEM_CACHE });
     const r = await autenticarMobile(corpo);
     if (!r.ok) return Response.json({ ok: false, erro: r.erro }, { status: 401, headers: SEM_CACHE });
     const [empresa] = await db.select().from(empresas).where(eq(empresas.id, r.usuario.empresaId)).limit(1);

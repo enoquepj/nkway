@@ -6,7 +6,10 @@
  */
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
+
+/** IP de teste único por requisição: bucket de rate-limit isolado (como atrás de proxy). */
+const randomIP = () => `10.${randomBytes(1).readUInt8(0) % 254 + 1}.${randomBytes(1).readUInt8(0)}.${randomBytes(1).readUInt8(0)}`;
 import { sql } from "drizzle-orm";
 import { db, pegarPool } from "../src/db/index.ts";
 
@@ -41,7 +44,7 @@ const documento = cpfComDv(String(Date.now()).slice(-9));
 async function req(path, body, bearer) {
   const r = await fetch(`${base}${path}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: {
+    headers: { "X-Forwarded-For": randomIP(),
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
     },

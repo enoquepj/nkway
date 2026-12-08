@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import "dotenv/config";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
+
+/** IP de teste único por requisição: bucket de rate-limit isolado (como atrás de proxy). */
+const randomIP = () => `10.${randomBytes(1).readUInt8(0) % 254 + 1}.${randomBytes(1).readUInt8(0)}.${randomBytes(1).readUInt8(0)}`;
 import { sql } from "drizzle-orm";
 import { db, pegarPool } from "../src/db/index.ts";
 const base = process.env.BASE_URL || process.argv[2] || "http://127.0.0.1:3000";
@@ -23,14 +26,14 @@ function pixValido() {
   for (let i = 0; i < corpo.length; i++) { crc ^= corpo.charCodeAt(i) << 8; for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff; }
   return `${corpo}${crc.toString(16).toUpperCase().padStart(4, "0")}`;
 }
-async function req(path, body, bearer) { const r = await fetch(`${base}${path}`, { method: body === undefined ? "GET" : "POST", headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); const json = await r.json().catch(() => ({})); return { status: r.status, json }; }
+async function req(path, body, bearer) { const r = await fetch(`${base}${path}`, { method: body === undefined ? "GET" : "POST", headers: { "X-Forwarded-For": randomIP(), ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); const json = await r.json().catch(() => ({})); return { status: r.status, json }; }
 async function caso(nome, fn) { await fn(); pass++; console.log(`  ok ${nome}`); }
 try {
   await caso("health 200", async () => assert.equal((await req("/api/health")).status, 200));
   await caso("versão expõe preço vigente", async () => { const r=await req("/api/versao"); assert.equal(r.status,200); assert.equal(r.json.precificacao.vigente.planoId,"app"); assert.ok(r.json.precificacao.vigente.valor>0); precoId=r.json.precificacao.vigente.precoId; });
   await caso("área técnica pública mostra login", async () => assert.equal((await fetch(`${base}/tecnica`)).status,200));
   await caso("área técnica sem cookie é 401", async () => assert.equal((await req("/api/tecnica/precos")).status,401));
-  await caso("cadastro JSON inválido", async () => { const r=await fetch(`${base}/api/mobile/cadastro`,{method:"POST",headers:{"Content-Type":"application/json"},body:"{"}); assert.equal(r.status,400); assert.equal((await r.json()).ok,false); });
+  await caso("cadastro JSON inválido", async () => { const r=await fetch(`${base}/api/mobile/cadastro`,{method:"POST",headers:{ "X-Forwarded-For": randomIP(),"Content-Type":"application/json"},body:"{"}); assert.equal(r.status,400); assert.equal((await r.json()).ok,false); });
   await caso("CNPJ inválido recusado", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Loja Teste",nome:"Teste",email,senha,cnpj:"11111111111111"})).status,400));
   await caso("e-mail inválido recusado", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Loja Teste",nome:"Teste",email:"invalido",senha,cnpj:documento})).status,400));
   await caso("telefone inválido recusado", async () => assert.equal((await req("/api/mobile/cadastro",{empresa:"Loja Teste",nome:"Teste",email,senha,cnpj:documento,telefone:"123"})).status,400));
@@ -81,7 +84,7 @@ try {
     assert.equal(r.headers.get("location"), "/produtos");
     const cookie = (r.headers.get("set-cookie") ?? "").split(";")[0];
     assert.match(cookie, /nkway\.sessao=/);
-    const pagina = await fetch(`${base}/produtos`, { headers: { cookie }, redirect: "manual" });
+    const pagina = await fetch(`${base}/produtos`, { headers: { "X-Forwarded-For": randomIP(), cookie }, redirect: "manual" });
     assert.equal(pagina.status, 200, "a página abre logada, sem pedir login de novo");
     const semToken = new FormData(); semToken.set("para", "/produtos");
     assert.equal((await fetch(`${base}/api/mobile/entrar-web`, { method: "POST", body: semToken, redirect: "manual" })).status, 401);

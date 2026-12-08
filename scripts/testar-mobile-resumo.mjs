@@ -9,6 +9,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+
+/** IP de teste único por requisição: bucket de rate-limit isolado (como atrás de proxy). */
+const randomIP = () => `10.${randomBytes(1).readUInt8(0) % 254 + 1}.${randomBytes(1).readUInt8(0)}.${randomBytes(1).readUInt8(0)}`;
 import dotenv from "dotenv";
 import pg from "pg";
 
@@ -40,13 +43,13 @@ if (!servidorNoAr) {
   const emailA = `${uA}@resumo.invalid`, emailB = `${uB}@resumo.invalid`;
   const cnpj = () => String(Math.floor(Math.random() * 1e14)).padStart(14, "0");
   const login = async (email) => {
-    const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, senha: SENHA }) });
+    const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "X-Forwarded-For": randomIP(), "content-type": "application/json" }, body: JSON.stringify({ email, senha: SENHA }) });
     const j = await r.json();
     assert.equal(r.status, 200, JSON.stringify(j));
     return j.token;
   };
   const get = async (rota, token) => {
-    const r = await fetch(`${BASE}${rota}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    const r = await fetch(`${BASE}${rota}`, { headers: { "X-Forwarded-For": randomIP(), ...(token ? { authorization: `Bearer ${token}` } : {}) } });
     return { status: r.status, json: await r.json().catch(() => ({})) };
   };
   const venda = (empresaId, numero, total, status, data) =>

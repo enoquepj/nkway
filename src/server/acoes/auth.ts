@@ -2,9 +2,11 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { db } from "@/db";
 import { clientes, empresas, fornecedores, produtos, usuarios } from "@/db/schema";
 import { criarSessao, confereSenha, hashSenha, lerSessao, senhaPrecisaRegravar } from "@/lib/session";
+import { consumoRate, ipDe, MENSAGEM_RATE_LIMIT } from "@/lib/rateLimit";
 import { registrarAuditoria } from "@/server/auditoria";
 import { cadeia, texto } from "@/server/tenant";
 import { gerarGtin } from "@/lib/dominio";
@@ -103,6 +105,10 @@ async function semear(empresaId: string, uf: string) {
 }
 
 export async function entrar(bruto: unknown): Promise<Resultado> {
+  // Limite de tentativas por IP (brute force). É por instância; não é uma reserva global.
+  const ip = ipDe(await headers());
+  const consumo = consumoRate(`login:${ip}`, 10, 60_000);
+  if (!consumo.permitido) return { ok: false, erro: MENSAGEM_RATE_LIMIT };
   // server action pode receber undefined quando o cliente envia o corpo fora do formato esperado
   const input = (bruto ?? {}) as { email?: string; senha?: string };
   const email = String(input.email ?? "").trim().toLowerCase();
@@ -149,6 +155,10 @@ export type CadastroInput = {
 };
 
 export async function cadastrar(bruto: unknown): Promise<Resultado> {
+  // Limite de cadastros por IP por minuto (spam).
+  const ip = ipDe(await headers());
+  const consumo = consumoRate(`cadastro:${ip}`, 5, 60_000);
+  if (!consumo.permitido) return { ok: false, erro: MENSAGEM_RATE_LIMIT };
   const input = (bruto ?? {}) as CadastroInput;
   const e = { ...input, email: String(input.email ?? "").trim().toLowerCase() };
   if (!String(e.empresa ?? "").trim()) return { ok: false, erro: "Informe o nome da empresa." };

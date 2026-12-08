@@ -9,6 +9,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+
+/** IP de teste único por requisição: bucket de rate-limit isolado (como atrás de proxy). */
+const randomIP = () => `10.${randomBytes(1).readUInt8(0) % 254 + 1}.${randomBytes(1).readUInt8(0)}.${randomBytes(1).readUInt8(0)}`;
 import ts from "typescript";
 import dotenv from "dotenv";
 import pg from "pg";
@@ -84,8 +87,8 @@ if (!servidorNoAr) {
   const A = randomUUID(), B = randomUUID();
   const u = {}; // usuarios por perfil (empresa A) + admin B + inativo
   const prodA = [], prodB = [];
-  const login = async (email, senha) => { const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, senha }) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
-  const get = async (rota, token) => { const r = await fetch(`${BASE}${rota}`, { headers: token ? { authorization: `Bearer ${token}` } : {} }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+  const login = async (email, senha) => { const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "X-Forwarded-For": randomIP(), "content-type": "application/json" }, body: JSON.stringify({ email, senha }) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+  const get = async (rota, token) => { const r = await fetch(`${BASE}${rota}`, { headers: { "X-Forwarded-For": randomIP(), ...(token ? { authorization: `Bearer ${token}` } : {}) } }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
   const cnpj = () => String(Math.floor(Math.random() * 1e14)).padStart(14, "0");
 
   try {
@@ -127,7 +130,7 @@ if (!servidorNoAr) {
     });
     await caso("HTTP · usuário inativo não entra (401); corpo lixo não gera 500", async () => {
       assert.equal((await login(u.inativo.email, SENHA)).status, 401);
-      const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "content-type": "application/json" }, body: "não-json" });
+      const r = await fetch(`${BASE}/api/mobile/entrar`, { method: "POST", headers: { "X-Forwarded-For": randomIP(), "content-type": "application/json" }, body: "não-json" });
       assert.ok([400, 401].includes(r.status));
       const vazio = await login("", ""); assert.equal(vazio.status, 401);
     });
@@ -200,7 +203,7 @@ if (!servidorNoAr) {
       // cookie web não autentica a API mobile
       const p = b64u({ empresaId: A, usuarioId: u.administrador.id, iat: Date.now() });
       const cookieWeb = `${p}.${sig(p)}`;
-      const r = await fetch(`${BASE}/api/mobile/sync`, { headers: { cookie: `nkway.sessao=${cookieWeb}` } });
+      const r = await fetch(`${BASE}/api/mobile/sync`, { headers: { "X-Forwarded-For": randomIP(), cookie: `nkway.sessao=${cookieWeb}` } });
       assert.equal(r.status, 401);
     });
   } finally {
