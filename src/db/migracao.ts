@@ -9,7 +9,7 @@ let aplicado = false;
  * isso, cada instância nova do servidor (cold start) executaria dezenas de comandos de DDL, cada um
  * com lock na tabela, e o banco ficaria lento com muitos assinantes usando ao mesmo tempo.
  */
-const VERSAO_MIGRACOES = "2026-12-08-cardapio-1";
+const VERSAO_MIGRACOES = "2026-12-09-pdv-2";
 
 /**
  * Garante de forma idempotente e aditiva as colunas/tabelas novas das Fases 1, 2 e 3
@@ -42,6 +42,22 @@ export async function garantirMigracoesNk() {
       imagem_jpeg text,
       imagem_versao text
     )
+  `);
+  await db.execute(sql`
+    alter table nk_produto
+      add column if not exists preco_promo numeric(12,4),
+      add column if not exists promocao_inicio date,
+      add column if not exists promocao_fim date,
+      add column if not exists destacar_promo boolean not null default false,
+      add column if not exists desconto_maximo numeric(6,2) not null default 0,
+      add column if not exists controla_estoque boolean not null default true,
+      add column if not exists codigo_balanca integer,
+      add column if not exists ipi_cst text not null default '00',
+      add column if not exists ipi_aliq numeric(6,2) not null default 0,
+      add column if not exists mva numeric(6,2) not null default 0,
+      add column if not exists origem_mercadoria text not null default '0',
+      add column if not exists info_nfe text not null default '',
+      add column if not exists isento_icms boolean not null default false
   `);
   await db.execute(sql`
     create table if not exists nk_auditoria (

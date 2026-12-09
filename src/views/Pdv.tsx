@@ -37,6 +37,8 @@ import {
   rotulosViasPdv,
   type PdvImpressaoConfig,
 } from "@/lib/pdvImpressao";
+import { precoVendidoPdv } from "@/lib/promocoesPdv";
+import { PromocoesSlide } from "@/components/PromocoesSlide";
 import {
   CHAVE_ESPERA_PDV,
   CHAVE_ETIQUETA_BALANCA_PDV,
@@ -574,15 +576,21 @@ export function PdvView({
       .map((x) => x.p);
   }, [termo, ativos]);
 
-  const subtotal = round2(linhas.reduce((s, l) => s + l.qtd * l.preco, 0));
+  const descontosCfg = pdvConfig.descontos;
+  const descontoItensTotal = round2(linhas.reduce((s, l) => s + (l.qtd * l.preco * Math.min(100, Math.max(0, l.descontoItem ?? 0))) / 100, 0));
+  const subtotalBruto = round2(linhas.reduce((s, l) => s + l.qtd * l.preco, 0));
+  const subtotal = round2(subtotalBruto - descontoItensTotal);
   const desconto = round2(
     Math.min(
       subtotal,
-      descontoModo === "percentual"
-        ? (subtotal * (Number(descontoValor.replace(",", ".")) || 0)) / 100
-        : Number(descontoValor.replace(",", ".")) || 0,
+      descontosCfg.habilitarDescontoFechamento
+        ? descontoModo === "percentual"
+          ? (subtotal * (Number(descontoValor.replace(",", ".")) || 0)) / 100
+          : Number(descontoValor.replace(",", ".")) || 0
+        : 0,
     ),
   );
+  const descontoTotal = round2(descontoItensTotal + desconto);
   const total = round2(subtotal - desconto);
   const resumoPagamento = useMemo(() => calcularResumoPagamentoPdv(pagamentos, total), [pagamentos, total]);
   const pago = resumoPagamento.pago;
@@ -638,7 +646,8 @@ export function PdvView({
    */
   const adicionar = useCallback(
     (p: ProdutoDto, qtd?: number): boolean => {
-      const res = aplicarAdicaoItemPdv(linhasRef.current, p, qtd, pdvConfig.permitirVendaSemEstoque);
+      const base = pdvConfig.usarPrecoPromocional ? { ...p, preco: precoVendidoPdv(p, true) } : p;
+      const res = aplicarAdicaoItemPdv(linhasRef.current, base, qtd, pdvConfig.permitirVendaSemEstoque);
       if (!res.ok) {
         toast(res.erro, "erro");
         return false;
@@ -654,7 +663,7 @@ export function PdvView({
       }
       return true;
     },
-    [atualizarLinhas, pdvConfig.permitirVendaSemEstoque, toast],
+    [atualizarLinhas, pdvConfig.permitirVendaSemEstoque, pdvConfig.usarPrecoPromocional, toast],
   );
 
   /**
@@ -1155,7 +1164,7 @@ export function PdvView({
                 itens,
                 clienteId,
                 clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                desconto,
+                descontoTotal,
                 validade: validadeDav,
                 idFila: idFilaOperacao,
               })
@@ -1167,7 +1176,7 @@ export function PdvView({
                   itens,
                   clienteId,
                   clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                  desconto,
+                  descontoTotal,
                   pagamentos: payloadPagamentos,
                 })
               : modo === "sem_nota"
@@ -1175,7 +1184,7 @@ export function PdvView({
                     itens,
                     clienteId,
                     clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                    desconto,
+                    descontoTotal,
                     pagamentos: payloadPagamentos,
                     idFila: idFilaOperacao,
                   })
@@ -1183,7 +1192,7 @@ export function PdvView({
                     itens,
                     clienteId,
                     clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                    desconto,
+                    descontoTotal,
                     pagamentos: payloadPagamentos,
                     tipo: "fiscal",
                     modelo,
@@ -1208,7 +1217,7 @@ export function PdvView({
           ambiente: empresa.ambiente,
           itens: itensSnapshot,
           subtotal,
-          desconto,
+          desconto: descontoTotal,
           total,
           pagamentosBrutos: payloadPagamentos,
           troco: r.troco,
@@ -1238,7 +1247,7 @@ export function PdvView({
             itens,
             clienteId,
             clienteNome: cliente?.nome ?? "CONSUMIDOR",
-            desconto,
+            desconto: descontoTotal,
             pagamentos: payloadPagamentos,
             modelo,
             validade: modo === "dav" ? validadeDav : undefined,
@@ -1253,7 +1262,7 @@ export function PdvView({
         setCupom(montarReciboDeFechamentoPdv({
           id: idFilaOperacao, modo, numeroVenda: 0, numeroNota: null, modelo: modo === "emitir_nfce" ? modelo : null,
           situacaoFiscal: "nao_emitida", chave: null, protocolo: null, clienteNome: cliente?.nome ?? "CONSUMIDOR", clienteDocumento: cliente?.documento ?? "",
-          operador: usuario.nome, terminal: sessaoCaixa?.terminal ?? "CAIXA 1", ambiente: empresa.ambiente, itens: itensSnapshot, subtotal, desconto, total,
+          operador: usuario.nome, terminal: sessaoCaixa?.terminal ?? "CAIXA 1", ambiente: empresa.ambiente, itens: itensSnapshot, subtotal, desconto: descontoTotal, total,
           pagamentosBrutos: payloadPagamentos, troco: round2(Math.max(0, somaPagamentos - total)), validadeDav: modo === "dav" ? validadeDav : null,
           offline: true, itensCancelados: itensCanceladosCaixa,
         }));
@@ -1277,7 +1286,7 @@ export function PdvView({
       total,
       cliente,
       clienteId,
-      desconto,
+      descontoTotal,
       validadeDav,
       modelo,
       usuario.nome,
@@ -2048,8 +2057,10 @@ export function PdvView({
   const resumoFilaOffline = useMemo(() => resumirFilaOfflinePdv(itensFilaOffline), [itensFilaOffline]);
 
   const idadeFilaHoras = idadeFilaOfflineHoras(itensFilaOffline);
+  const temaPdv = { ["--pdv-cor" as string]: pdvConfig.corPrimaria, ["--pdv-fundo" as string]: pdvConfig.corFundo } as React.CSSProperties;
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#eef0f4]">
+    <div className="pdv-tema flex h-[100dvh] w-full flex-col overflow-hidden" style={{ ...temaPdv, background: "var(--pdv-fundo)" }}>
+      <style>{`.pdv-tema{--pdv-hover:color-mix(in srgb,var(--pdv-cor) 82%, #000 18%)}.pdv-tema .bg-way-600{background-color:var(--pdv-cor)!important}.pdv-tema .hover\\:bg-way-700:hover,.pdv-tema .hover\\:bg-way-600:hover{background-color:var(--pdv-hover)!important}.pdv-tema .ring-way-700{--tw-ring-color:var(--pdv-hover)!important}.pdv-tema .ring-way-600{--tw-ring-color:var(--pdv-cor)!important}.pdv-tema .text-way-800,.pdv-tema .text-way-700,.pdv-tema .text-way-600{color:var(--pdv-cor)!important}.pdv-tema .bg-way-50{background-color:color-mix(in srgb,var(--pdv-cor) 10%, #fff 90%)!important}.pdv-tema .ring-way-200{--tw-ring-color:color-mix(in srgb,var(--pdv-cor) 45%, #fff 55%)!important}`}</style>
       {(!online || fila > 0) && (
         <div role="status" aria-live="polite" data-testid="faixa-offline"
           className={cn("flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 py-1 text-center text-[12px] font-semibold",
@@ -2078,6 +2089,9 @@ export function PdvView({
             <span>← Voltar</span>
           </button>
 
+          {pdvConfig.logomarcaUrl && (
+            <img src={pdvConfig.logomarcaUrl} alt={pdvConfig.logomarcaNome || "Logomarca"} className="h-9 max-w-[150px] rounded-md bg-white/95 object-contain px-1.5 py-1 ring-1 ring-inset ring-white/10" />
+          )}
           <div className="border-l border-ink-800 pl-2.5 leading-tight">
             <p className="text-[13px] font-extrabold tracking-tight text-white">
               {empresa.fantasia || empresa.nome}
@@ -2263,6 +2277,13 @@ export function PdvView({
       <div className="sem-impressao grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-3 overflow-hidden p-3 lg:grid-cols-[minmax(0,1fr)_410px] lg:grid-rows-1">
         {/* COLUNA 1: BUSCA / BIPAGEM + ITENS DA VENDA */}
         <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto pr-1">
+          {pdvConfig.slidePromocoes && linhas.length === 0 && !termo.trim() && (
+            <PromocoesSlide
+              produtos={produtos}
+              aoSelecionar={(oferta) => adicionar({ ...oferta, precoPromo: oferta.precoPromo ?? null } as ProdutoDto)}
+              rodape="Toque para incluir na venda"
+            />
+          )}
           <Card className="shrink-0 p-2.5">
             {multiplicador.status === "armado" && (
               <div
@@ -2519,6 +2540,31 @@ export function PdvView({
                       <p className="tabular text-[10.5px] text-ink-400">
                         {moeda(l.preco)} / {l.unidade} · saldo {l.estoque}
                       </p>
+                      {pdvConfig.descontos.habilitarDesconto && pdvConfig.descontos.habilitarDescontoItem && (
+                        <label className="mt-1 flex items-center gap-1 text-[10.5px] text-ink-500">
+                          <span>Desc. item %</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.01"
+                            value={l.descontoItem ?? ""}
+                            placeholder="0"
+                            aria-label={`Desconto no item ${l.nome}`}
+                            onChange={(e) => {
+                              const pct = Math.min(100, Math.max(0, Number.isFinite(Number(e.target.value.replace(",", "."))) ? Number(e.target.value.replace(",", ".")) : 0));
+                              const limiteProduto = produtos.find((p) => p.id === l.produtoId)?.descontoMaximo ?? 0;
+                              const valido = pdvConfig.descontos.validarDescontoMaxItem
+                                ? limiteProduto > 0
+                                  ? Math.min(pct, limiteProduto)
+                                  : 0
+                                : pct;
+                              atualizarLinhas((atual) => atual.map((x) => (x.produtoId === l.produtoId ? { ...x, descontoItem: valido > 0 ? valido : undefined } : x)));
+                            }}
+                            className="tabular w-14 rounded bg-ink-50 px-1 py-0.5 text-right text-[10.5px] ring-1 ring-inset ring-ink-200 outline-none focus:ring-way-500"
+                          />
+                        </label>
+                      )}
                     </div>
                     {editando === l.produtoId ? (
                       <input
@@ -2624,8 +2670,14 @@ export function PdvView({
             <dl className="space-y-1.5 px-4 py-2.5 text-[12.5px]">
               <div className="flex justify-between">
                 <dt className="text-ink-500">Desconto aplicado</dt>
-                <dd className="tabular font-semibold text-rose-600">− {moeda(desconto)}</dd>
+                <dd className="tabular font-semibold text-rose-600">− {moeda(descontoTotal)}</dd>
               </div>
+              {descontoItensTotal > 0 && (
+                <div className="flex justify-between text-[11.5px] text-ink-400">
+                  <dt>Itens (&nbsp;{descontoItensTotal > 0 ? "incl." : ""} desc.)</dt>
+                  <dd className="tabular">− {moeda(descontoItensTotal)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-ink-500">Pago</dt>
                 <dd className="tabular font-semibold text-ink-800">{moeda(pago)}</dd>
@@ -2704,32 +2756,47 @@ export function PdvView({
               </div>
             )}
 
-            <div className="mt-2 flex items-end gap-2">
-              <Campo rotulo="Desconto (F4)" className="flex-1">
-                <input
-                  ref={descontoRef}
-                  value={descontoValor}
-                  onChange={(e) => setDescontoValor(e.target.value)}
-                  placeholder="0,00"
-                  className="tabular w-full rounded-lg border-0 bg-white px-2.5 py-1.5 text-right text-[13px] text-ink-800 ring-1 ring-inset ring-ink-200 outline-none transition placeholder:text-ink-300 focus:ring-2 focus:ring-way-500"
-                />
-              </Campo>
-              <div className="flex rounded-lg bg-ink-50 p-0.5">
-                {(["real", "percentual"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setDescontoModo(m)}
-                    className={cn(
-                      "rounded px-2 py-1.5 text-[12px] font-bold transition",
-                      descontoModo === m ? "bg-white text-ink-900 shadow-sm" : "text-ink-400",
-                    )}
-                  >
-                    {m === "real" ? "R$" : "%"}
-                  </button>
-                ))}
+            {!pdvConfig.descontos.habilitarDesconto ? (
+              <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11.5px] font-semibold text-rose-700">
+                Descontos desabilitados nesta empresa em Configurações → PDV e impressão → 12 · Descontos. Nenhum desconto entra na venda.
+              </p>
+            ) : !pdvConfig.descontos.habilitarDescontoFechamento ? (
+              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800">
+                Desconto no fechamento desabilitado. Use o desconto por item (abaixo do nome do produto) quando “Desconto no item” estiver habilitado.
+              </p>
+            ) : (
+              <div className="mt-2 flex items-end gap-2">
+                <Campo rotulo="Desconto (F4)" className="flex-1">
+                  <input
+                    ref={descontoRef}
+                    value={descontoValor}
+                    onChange={(e) => setDescontoValor(e.target.value)}
+                    placeholder="0,00"
+                    className="tabular w-full rounded-lg border-0 bg-white px-2.5 py-1.5 text-right text-[13px] text-ink-800 ring-1 ring-inset ring-ink-200 outline-none transition placeholder:text-ink-300 focus:ring-2 focus:ring-way-500"
+                  />
+                </Campo>
+                <div className="flex rounded-lg bg-ink-50 p-0.5">
+                  {(["real", "percentual"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDescontoModo(m)}
+                      className={cn(
+                        "rounded px-2 py-1.5 text-[12px] font-bold transition",
+                        descontoModo === m ? "bg-white text-ink-900 shadow-sm" : "text-ink-400",
+                      )}
+                    >
+                      {m === "real" ? "R$" : "%"}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+            {pdvConfig.descontos.habilitarDesconto && pdvConfig.descontos.validarDescontoMaxGeral && (
+              <p className="mt-1 text-[10.5px] text-ink-400">
+                Limite geral de {pdvConfig.descontos.descontoMaxGeralPct.toFixed(2).replace(".", ",")}% vale sobre o subtotal{descontoItensTotal > 0 ? " (descontos de item já aplicados)" : ""}.
+              </p>
+            )}
 
             <div className="mt-2">
               <Campo rotulo="Validade do DAV">

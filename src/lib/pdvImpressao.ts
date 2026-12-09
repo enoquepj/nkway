@@ -7,6 +7,32 @@
  */
 
 import { validarPayloadPixEmv } from "@/lib/assinatura";
+import { lerRegrasDescontoPdv, serializarRegrasDescontoPdv } from "./descontosPdv";
+
+/** #RRGGBB válido (aceita maiúsculas/minúsculas); qualquer outra coisa = padrão. */
+function corHex(v: unknown, padrao: string): string {
+  if (typeof v !== "string") return padrao;
+  const t = v.trim();
+  return /^#([0-9a-fA-F]{6})$/.test(t) ? t.toLowerCase() : padrao;
+}
+
+/** Logomarca: só data URL de imagem (PNG/JPEG) de até ~48 KB depois de decodificada. Nada de http(s) aqui. */
+function logomarca(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(v);
+  if (!m) return "";
+  // Não decodificar: estima o tamanho pelo base64 (opera igual no Node e no navegador).
+  const bytes = Math.floor((m[2].length * 3) / 4);
+  return bytes > 0 && bytes <= 48 * 1024 ? `data:image/${m[1]};base64,${m[2]}` : "";
+}
+
+const escolher = <T extends string>(v: unknown, opcoes: readonly T[], padrao: T): T =>
+  typeof v === "string" && (opcoes as readonly string[]).includes(v) ? (v as T) : padrao;
+
+const inteiroNoIntervalo = (v: unknown, min: number, max: number, padrao: number): number => {
+  const n = Math.trunc(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
+};
 
 export type LayoutCupomPdv = "80mm" | "A4";
 export type TamanhoFontePdv = "normal" | "grande";
@@ -49,6 +75,43 @@ export type PdvImpressaoConfig = {
   /** 11 — "Pix copia e cola" estático da empresa (BR Code EMV do banco), mostrado na cobrança por Pix. Vazio = sem código. */
   pixEstatico: string;
   permitirVendaSemEstoque: boolean;
+  /** 12 — Cor principal (botões, destaques) e cor do fundo do PDV. Cifras hex válidas. */
+  corPrimaria: string;
+  corFundo: string;
+  /** 12b — Logomarca do PDV (data URL PNG/JPEG leve). Vazio = usa as iniciais da fantasia. */
+  logomarcaUrl: string;
+  logomarcaNome: string;
+  /** 13 — Slide rotativo de promoções na tela inicial do PDV e na consulta de preço. */
+  slidePromocoes: boolean;
+  /** 13b — Usar o preço promocional do produto na venda quando a promoção estiver vigente. */
+  usarPrecoPromocional: boolean;
+  /** 14 — Regras de desconto (§ Config → PDV e impressão → Descontos). */
+  descontos: {
+    habilitarDesconto: boolean;
+    habilitarDescontoItem: boolean;
+    habilitarDescontoFechamento: boolean;
+    validarDescontoMaxItem: boolean;
+    validarDescontoMaxGeral: boolean;
+    descontoMaxGeralPct: number;
+  };
+  /** 15 — Integração com balança (pesagem na abertura de venda / P4). */
+  balanca: {
+    habilitada: boolean;
+    protocolo: "toledo-enq" | "generico-enq-stx";
+    porta: string;
+    baud: number;
+    host: string;
+    portaTcp: number;
+    timeoutMs: number;
+  };
+  /** 16 — Impressora térmica (Windows Spooler ou agente local ESC/POS). */
+  impressora: {
+    modelo: "bematech-mp4200th" | "elgin-i9" | "generica-58mm" | "generica-80mm";
+    via: "windows-spool" | "escpos-agente";
+    host: string;
+    porta: string;
+    corte: "parcial" | "total" | "serrilha";
+  };
 };
 
 export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
@@ -72,6 +135,22 @@ export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
   tamanhoFonte: "normal",
   pixEstatico: "",
   permitirVendaSemEstoque: false,
+  corPrimaria: "#294B38",
+  corFundo: "#eef0f4",
+  logomarcaUrl: "",
+  logomarcaNome: "",
+  slidePromocoes: true,
+  usarPrecoPromocional: false,
+  descontos: {
+    habilitarDesconto: true,
+    habilitarDescontoItem: true,
+    habilitarDescontoFechamento: true,
+    validarDescontoMaxItem: true,
+    validarDescontoMaxGeral: true,
+    descontoMaxGeralPct: 10,
+  },
+  balanca: { habilitada: false, protocolo: "toledo-enq", porta: "COM3", baud: 9600, host: "", portaTcp: 8899, timeoutMs: 1500 },
+  impressora: { modelo: "bematech-mp4200th", via: "windows-spool", host: "", porta: "USB001", corte: "parcial" },
 };
 
 export const ROTULO_VIA_PDV: Record<number, string> = {
@@ -146,6 +225,35 @@ export function sanitizarConfigPdvImpressao(bruto: unknown): PdvImpressaoConfig 
     tamanhoFonte: fonte === "grande" ? "grande" : "normal",
     pixEstatico: pixEstatico(f.pixEstatico),
     permitirVendaSemEstoque: f.permitirVendaSemEstoque === true,
+    corPrimaria: corHex(f.corPrimaria, PDV_IMPRESSAO_PADRAO.corPrimaria),
+    corFundo: corHex(f.corFundo, PDV_IMPRESSAO_PADRAO.corFundo),
+    logomarcaUrl: logomarca(f.logomarcaUrl),
+    logomarcaNome: texto(f.logomarcaNome, 80),
+    slidePromocoes: bool(f.slidePromocoes, PDV_IMPRESSAO_PADRAO.slidePromocoes),
+    usarPrecoPromocional: bool(f.usarPrecoPromocional, false),
+    descontos: serializarRegrasDescontoPdv(lerRegrasDescontoPdv(f)),
+    balanca: (() => {
+      const b = f.balanca && typeof f.balanca === "object" && !Array.isArray(f.balanca) ? (f.balanca as Record<string, unknown>) : {};
+      return {
+        habilitada: b.habilitada === true,
+        protocolo: escolher(b.protocolo, ["toledo-enq", "generico-enq-stx"], "toledo-enq"),
+        porta: texto(b.porta, 24) || "COM3",
+        baud: inteiroNoIntervalo(b.baud, 600, 115200, 9600),
+        host: texto(b.host, 64),
+        portaTcp: inteiroNoIntervalo(b.portaTcp, 1, 65535, 8899),
+        timeoutMs: inteiroNoIntervalo(b.timeoutMs, 200, 10_000, 1500),
+      };
+    })(),
+    impressora: (() => {
+      const i = f.impressora && typeof f.impressora === "object" && !Array.isArray(f.impressora) ? (f.impressora as Record<string, unknown>) : {};
+      return {
+        modelo: escolher(i.modelo, ["bematech-mp4200th", "elgin-i9", "generica-58mm", "generica-80mm"], "bematech-mp4200th"),
+        via: escolher(i.via, ["windows-spool", "escpos-agente"], "windows-spool"),
+        host: texto(i.host, 64),
+        porta: texto(i.porta, 24) || "USB001",
+        corte: escolher(i.corte, ["parcial", "total", "serrilha"], "parcial"),
+      };
+    })(),
   };
 }
 

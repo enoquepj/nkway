@@ -43,6 +43,19 @@ export type ProdutoInput = {
   ativo: boolean;
   cardapio?: boolean;
   imagemProduto?: string | null;
+  precoPromo?: number | null;
+  promocaoInicio?: string | null;
+  promocaoFim?: string | null;
+  destacarPromo?: boolean;
+  descontoMaximo?: number;
+  controlaEstoque?: boolean;
+  codigoBalanca?: number | null;
+  ipiCst?: string;
+  ipiAliq?: number;
+  mva?: number;
+  origemMercadoria?: string;
+  infoNfe?: string;
+  isentoIcms?: boolean;
   ncm: string;
   cest?: string;
   cestOrigem?: string;
@@ -95,6 +108,21 @@ export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
     if (!validarGtin(texto(input.gtin).trim())) return { ok: false, erro: "GTIN inválido: o dígito verificador não confere." };
     if ([input.preco, input.custo, input.estoque, input.estoqueMin, input.icmsAliq].some((n) => typeof n !== "number" || !Number.isFinite(n))) return { ok: false, erro: "Informe valores numéricos válidos para preço, custo, estoque e ICMS." };
     if (input.imagemProduto != null && !lerFotoProduto(input.imagemProduto)) return { ok: false, erro: "Imagem inválida. Anexe novamente uma foto JPEG, PNG ou WebP pelo campo do cadastro." };
+    const precoPromo = input.precoPromo ?? null;
+    if (precoPromo !== null && (!Number.isFinite(precoPromo) || precoPromo < 0)) return { ok: false, erro: "Preço promocional inválido." };
+    if (precoPromo !== null && precoPromo > 0 && input.preco > 0 && precoPromo >= input.preco) return { ok: false, erro: "O preço promocional deve ser menor que o preço de venda." };
+    if (precoPromo !== null && precoPromo > 0 && input.preco <= 0) return { ok: false, erro: "Defina o preço de venda antes do preço promocional." };
+    const dataIso = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T12:00:00Z`).getTime()) ? v : null);
+    const inicio = dataIso(input.promocaoInicio);
+    const fim = dataIso(input.promocaoFim);
+    if (inicio && fim && fim < inicio) return { ok: false, erro: "A data de término da promoção não pode ser anterior ao início." };
+    const descontoMaximo = Math.min(100, Math.max(0, Number.isFinite(input.descontoMaximo ?? 0) ? Number(input.descontoMaximo) : 0));
+    const ipiAliq = Math.min(100, Math.max(0, Number.isFinite(input.ipiAliq ?? 0) ? Number(input.ipiAliq) : 0));
+    const mva = Math.min(1000, Math.max(0, Number.isFinite(input.mva ?? 0) ? Number(input.mva) : 0));
+    const ipiCst = texto(input.ipiCst || "00").replace(/\D/g, "").slice(0, 2) || "00";
+    const origemMercadoria = texto(input.origemMercadoria || "0").replace(/\D/g, "").slice(0, 1) || "0";
+    const codigoBalanca = input.codigoBalanca === null || input.codigoBalanca === undefined ? null : Math.trunc(Number(input.codigoBalanca));
+    if (codigoBalanca !== null && (!Number.isFinite(codigoBalanca) || codigoBalanca < 1 || codigoBalanca > 999999)) return { ok: false, erro: "Código da balança (PLU) fora do intervalo 1–999999." };
     const resultado: Resultado = await db.transaction(async (tx) => {
       const [atual] = input.id ? await tx.select().from(produtos).where(and(eq(produtos.id, input.id), eq(produtos.empresaId, empresaId))).for("update") : [];
       if (input.id && !atual) return { ok: false as const, erro: "Produto não encontrado nesta empresa." };
@@ -136,6 +164,17 @@ export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
         categoria: texto(input.categoria).trim() || "Geral", marca: texto(input.marca).trim(), unidade: input.unidade,
         custo: round2(input.custo), preco: round2(input.preco), estoqueMin: Math.max(0, input.estoqueMin),
         pesavel: input.pesavel, ativo: input.ativo, ncm, cest,
+        precoPromo: precoPromo === null || precoPromo === 0 ? null : Number(precoPromo.toFixed(4)),
+        promocaoInicio: precoPromo ? inicio : null,
+        promocaoFim: precoPromo ? fim : null,
+        destacarPromo: Boolean(precoPromo && input.destacarPromo === true),
+        descontoMaximo: Number(descontoMaximo.toFixed(2)),
+        controlaEstoque: input.controlaEstoque !== false,
+        codigoBalanca,
+        ipiCst, ipiAliq: Number(ipiAliq.toFixed(2)), mva: Number(mva.toFixed(2)),
+        origemMercadoria,
+        infoNfe: texto(input.infoNfe).slice(0, 500),
+        isentoIcms: input.isentoIcms === true,
         cfop: cfopBruto || "5102",
         csosn: csosnBruto || "102", icmsAliq: round2(input.icmsAliq), atualizadoEm: new Date(),
       };
@@ -305,6 +344,19 @@ export async function duplicarProduto(id: string): Promise<Resultado> {
           cofinsAliq: origem.cofinsAliq,
           ibsAliq: origem.ibsAliq,
           cbsAliq: origem.cbsAliq,
+          precoPromo: origem.precoPromo,
+          promocaoInicio: origem.promocaoInicio,
+          promocaoFim: origem.promocaoFim,
+          destacarPromo: false,
+          descontoMaximo: origem.descontoMaximo,
+          controlaEstoque: origem.controlaEstoque,
+          codigoBalanca: null,
+          ipiCst: origem.ipiCst ?? "00",
+          ipiAliq: origem.ipiAliq,
+          mva: origem.mva,
+          origemMercadoria: origem.origemMercadoria,
+          infoNfe: origem.infoNfe,
+          isentoIcms: origem.isentoIcms,
         })
         .returning({ id: produtos.id, nome: produtos.nome, sku: produtos.sku });
       const [complemento] = await tx.select().from(produtoTributacoes).where(eq(produtoTributacoes.produtoId, origem.id)).limit(1);

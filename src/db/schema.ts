@@ -95,6 +95,26 @@ export const produtos = pgTable(
     cofinsAliq: numeric("cofins_aliq", { precision: 6, scale: 2, mode: "number" }).notNull().default(0),
     ibsAliq: numeric("ibs_aliq", { precision: 6, scale: 2, mode: "number" }).notNull().default(0.1),
     cbsAliq: numeric("cbs_aliq", { precision: 6, scale: 2, mode: "number" }).notNull().default(0.9),
+    /** Preço promocional do produto (null = sem promoção). */
+    precoPromo: numeric("preco_promo", { precision: 12, scale: 4, mode: "number" }),
+    promocaoInicio: date("promocao_inicio"),
+    promocaoFim: date("promocao_fim"),
+    /** Exibe o produto no slide promocional do PDV e da consulta de preço (quando a empresa habilita o slide). */
+    destacarPromo: boolean("destacar_promo").notNull().default(false),
+    /** Desconto máximo item, em % (0 = usar o limite geral quando habilitado; >0 exige valor <= o informado). */
+    descontoMaximo: numeric("desconto_maximo", { precision: 6, scale: 2, mode: "number" }).notNull().default(0),
+    /** Se falso, a venda não bloqueia/trava pelo estoque deste produto (saldo pode negativo ou não ser conferido). */
+    controlaEstoque: boolean("controla_estoque").notNull().default(true),
+    /** Código PLU do produto na balança (preços por kg). */
+    codigoBalanca: integer("codigo_balanca"),
+    ipiCst: text("ipi_cst").notNull().default("00"),
+    ipiAliq: numeric("ipi_aliq", { precision: 6, scale: 2, mode: "number" }).notNull().default(0),
+    mva: numeric("mva", { precision: 6, scale: 2, mode: "number" }).notNull().default(0),
+    /** Origem da mercadoria 0–8 (EC 87). */
+    origemMercadoria: text("origem_mercadoria").notNull().default("0"),
+    /** Informações adicionais de produto (NF-e). */
+    infoNfe: text("info_nfe").notNull().default(""),
+    isentoIcms: boolean("isento_icms").notNull().default(false),
     atualizadoEm: timestamp("atualizado_em", { withTimezone: true }).defaultNow(),
   },
   (t) => [

@@ -301,6 +301,118 @@ export function ConfigView({
             </div>
           </Card>
           <Card>
+            <CardTitulo titulo="11 · Cores, logomarca e slide de promoções" descricao="Visual do PDV (tela e consulta de preço) e ofertas rotativas" icone="etiqueta" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo rotulo="Cor principal" dica="Botões, destaques e subtotais">
+                <div className="flex items-center gap-2">
+                  <input type="color" value={p.corPrimaria} onChange={(ev) => setP({ ...p, corPrimaria: ev.target.value })} aria-label="Cor principal do PDV" className="size-9 cursor-pointer rounded border border-ink-200 p-0.5" />
+                  <Input valor={p.corPrimaria} aoMudar={(v) => setP({ ...p, corPrimaria: v.startsWith("#") ? v.toLowerCase() : `#${v.toLowerCase()}` })} className="font-mono" />
+                </div>
+              </Campo>
+              <Campo rotulo="Cor de fundo" dica="Área atrás dos painéis">
+                <div className="flex items-center gap-2">
+                  <input type="color" value={p.corFundo} onChange={(ev) => setP({ ...p, corFundo: ev.target.value })} aria-label="Cor de fundo do PDV" className="size-9 cursor-pointer rounded border border-ink-200 p-0.5" />
+                  <Input valor={p.corFundo} aoMudar={(v) => setP({ ...p, corFundo: v.startsWith("#") ? v.toLowerCase() : `#${v.toLowerCase()}` })} className="font-mono" />
+                </div>
+              </Campo>
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              {p.logomarcaUrl
+                ? <img src={p.logomarcaUrl} alt="Prévia da logomarca" className="max-h-16 max-w-36 rounded-lg border border-ink-100 bg-white object-contain p-1" />
+                : <div className="flex h-16 w-36 items-center justify-center rounded-lg border border-dashed border-ink-200 text-[11px] text-ink-400">sem logomarca</div>}
+              <div className="min-w-0 flex-1">
+                <label className="block text-[12px] font-semibold text-ink-700">Logomarca (PNG/JPEG)<input type="file" accept="image/png,image/jpeg,image/webp" className="mt-1 block w-full text-[11.5px]" onChange={async (ev) => {
+                  const file = ev.target.files?.[0];
+                  ev.target.value = "";
+                  if (!file) return;
+                  if (file.size > 12 * 1024 * 1024) return toast("Imagem muito grande. Use até 12 MB.", "erro");
+                  const url = URL.createObjectURL(file);
+                  try {
+                    const img = new Image();
+                    img.src = url;
+                    await img.decode();
+                    const canvas = document.createElement("canvas");
+                    const escala = Math.min(1, 320 / img.naturalWidth, 140 / img.naturalHeight);
+                    canvas.width = Math.max(1, Math.round(img.naturalWidth * escala));
+                    canvas.height = Math.max(1, Math.round(img.naturalHeight * escala));
+                    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    const data = canvas.toDataURL(img.type === "image/png" ? "image/png" : "image/jpeg", 0.85);
+                    setP({ ...p, logomarcaUrl: data, logomarcaNome: file.name.replace(/\.[^.]+$/, "") });
+                  } catch {
+                    toast("Não foi possível abrir a imagem.", "erro");
+                  } finally {
+                    URL.revokeObjectURL(url);
+                  }
+                }} /></label>
+                {p.logomarcaUrl && <button type="button" className="mt-1 text-[11.5px] font-semibold text-rose-600" onClick={() => setP({ ...p, logomarcaUrl: "", logomarcaNome: "" })}>Remover logomarca</button>}
+              </div>
+            </div>
+            <label className="mt-3 flex items-start gap-2 rounded-lg bg-ink-50 px-3 py-2 text-[12.5px]">
+              <input type="checkbox" checked={p.slidePromocoes} onChange={(ev) => setP({ ...p, slidePromocoes: ev.target.checked })} className="mt-0.5 size-4 shrink-0 accent-way-600" disabled={!podeConfig} />
+              <span><strong>Slide de ofertas na tela inicial do PDV e na consulta de preço</strong><br /><span className="text-[11.5px] text-ink-500">Mostra produtos com “Destacar no PDV” na aba Venda e Preços e promoção vigente (até 6 ofertas, rotação a cada 5 s).</span></span>
+            </label>
+            <label className="mt-2 flex items-start gap-2 rounded-lg bg-ink-50 px-3 py-2 text-[12.5px]">
+              <input type="checkbox" checked={p.usarPrecoPromocional} onChange={(ev) => setP({ ...p, usarPrecoPromocional: ev.target.checked })} className="mt-0.5 size-4 shrink-0 accent-way-600" disabled={!podeConfig} />
+              <span><strong>Usar o preço promocional automaticamente na venda</strong><br /><span className="text-[11.5px] text-ink-500">Quando ligado e a promoção está vigente, o item entra no carrinho com o preço de oferta (sem alterar o cadastro).</span></span>
+            </label>
+          </Card>
+          <Card>
+            <CardTitulo titulo="12 · Descontos" descricao="Permissões e limites aplicados no ERP e reforçados no servidor" icone="etiqueta" />
+            <div className="space-y-2">
+              <label className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px]">
+                <input type="checkbox" checked={p.descontos.habilitarDesconto} disabled={!podeConfig} onChange={(ev) => setP({ ...p, descontos: { ...p.descontos, habilitarDesconto: ev.target.checked } })} className="mt-0.5 size-4 shrink-0 accent-rose-600" />
+                <span><strong>Habilitar desconto nas vendas</strong><br /><span className="text-[11.5px] text-rose-800">Master switch: desligado, nenhum desconto entra na venda (item ou fechamento), mesmo digitado pelo atalho.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-[12.5px]">
+                <input type="checkbox" checked={p.descontos.habilitarDescontoItem} disabled={!podeConfig || !p.descontos.habilitarDesconto} onChange={(ev) => setP({ ...p, descontos: { ...p.descontos, habilitarDescontoItem: ev.target.checked } })} className="mt-0.5 size-4 shrink-0 accent-way-600" />
+                <span><strong>Habilitar desconto no item</strong><br /><span className="text-[11.5px] text-ink-500">Botão “Desc” na linha do carrinho. Use junto com a validação por produto.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-[12.5px]">
+                <input type="checkbox" checked={p.descontos.habilitarDescontoFechamento} disabled={!podeConfig || !p.descontos.habilitarDesconto} onChange={(ev) => setP({ ...p, descontos: { ...p.descontos, habilitarDescontoFechamento: ev.target.checked } })} className="mt-0.5 size-4 shrink-0 accent-way-600" />
+                <span><strong>Habilitar desconto no fechamento da venda</strong><br /><span className="text-[11.5px] text-ink-500">Atalho F4: desconto geral em R$ ou % sobre o total líquido.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-[12.5px]">
+                <input type="checkbox" checked={p.descontos.validarDescontoMaxItem} disabled={!podeConfig || !p.descontos.habilitarDesconto || !p.descontos.habilitarDescontoItem} onChange={(ev) => setP({ ...p, descontos: { ...p.descontos, validarDescontoMaxItem: ev.target.checked } })} className="mt-0.5 size-4 shrink-0 accent-way-600" />
+                <span><strong>Validar % de desconto máximo na venda do item</strong><br /><span className="text-[11.5px] text-ink-500">O desconto do item fica limitado ao “Desconto máximo” (%) cadastrado no produto.</span></span>
+              </label>
+              <label className="flex items-start gap-2 text-[12.5px]">
+                <input type="checkbox" checked={p.descontos.validarDescontoMaxGeral} disabled={!podeConfig || !p.descontos.habilitarDesconto || !p.descontos.habilitarDescontoFechamento} onChange={(ev) => setP({ ...p, descontos: { ...p.descontos, validarDescontoMaxGeral: ev.target.checked } })} className="mt-0.5 size-4 shrink-0 accent-way-600" />
+                <span><strong>Validar % de desconto máximo geral</strong><br /><span className="text-[11.5px] text-ink-500">O desconto no fechamento não passa do percentual abaixo.</span></span>
+              </label>
+              {p.descontos.validarDescontoMaxGeral && (
+                <Campo rotulo="Desconto máximo geral (%)" className="w-40">
+                  <Input dinheiro valor={String(p.descontos.descontoMaxGeralPct)} aoMudar={(v) => setP({ ...p, descontos: { ...p.descontos, descontoMaxGeralPct: Number(v.replace(",", ".")) || 0 } })} className="font-mono" />
+                </Campo>
+              )}
+              <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11.5px] text-ink-500">O servidor confere o desconto no fechamento contra esta configuração antes de gravar a venda. O desconto do item é validado na tela (produto a produto) e refletido no total enviado.</p>
+            </div>
+          </Card>
+          <Card>
+            <CardTitulo titulo="13 · Balança e impressora térmica" descricao="Integração para pesagem e impressão direta ESC/POS" icone="caixa" />
+            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-[12.5px] sm:col-span-2"><input type="checkbox" checked={p.balanca.habilitada} disabled={!podeConfig} onChange={(ev) => setP({ ...p, balanca: { ...p.balanca, habilitada: ev.target.checked } })} className="size-4 accent-way-600" />Habilitar leitura de peso (P4)</label>
+              <Campo rotulo="Protocolo" className="w-48">
+                <Select valor={p.balanca.protocolo} aoMudar={(v) => setP({ ...p, balanca: { ...p.balanca, protocolo: v === "generico-enq-stx" ? "generico-enq-stx" : "toledo-enq" } })} opcoes={[{ valor: "toledo-enq", rotulo: "Toledo / Filizola (ENQ)" }, { valor: "generico-enq-stx", rotulo: "Genérico ENQ" }]} />
+              </Campo>
+              <Campo rotulo="Porta serial" className="w-32"><Input valor={p.balanca.porta} aoMudar={(v) => setP({ ...p, balanca: { ...p.balanca, porta: v } })} className="font-mono" placeholder="COM3" /></Campo>
+              <Campo rotulo="Baud" className="w-32"><Input valor={String(p.balanca.baud)} aoMudar={(v) => setP({ ...p, balanca: { ...p.balanca, baud: Number(v.replace(/\D/g, "")) || 9600 } })} className="font-mono" /></Campo>
+              <Campo rotulo="IP (Ethernet, se houver)"><Input valor={p.balanca.host} aoMudar={(v) => setP({ ...p, balanca: { ...p.balanca, host: v.trim() } })} placeholder="192.168.0.50" /></Campo>
+              <Campo rotulo="Porta TCP" className="w-32"><Input valor={String(p.balanca.portaTcp)} aoMudar={(v) => setP({ ...p, balanca: { ...p.balanca, portaTcp: Number(v.replace(/\D/g, "")) || 8899 } })} className="font-mono" /></Campo>
+              <p className="text-[11px] text-ink-400 sm:col-span-2">USB: instale como COM virtual (ex.: “USB-Serial CH340”). RS-232 direto: COM1/COM2, 9600/7E1. Ethernet: TCP na porta 8899 (Filizola/Platina) ou 8090/9100 conforme o modelo. Web não lê serial direto — a leitura acontece via agente local opcional <code>scripts/balanca-agente.mjs</code> (ver docs/BALANCA_E_IMPRESSORAS_TERMICAS.md).</p>
+              <p className="text-[11px] text-amber-800 sm:col-span-2">Configuração de impressora térmica (Elgin i9 / Bematech MP4200 TH): escolha o modelo; driver da Bematech + “Paper Cut = Partial” corta o papel. Sem driver com recorte automático, o corte precisa ser manual (serrilha). Via “ESC/POS agente local” envia comandos crus para a impressora.</p>
+              <Campo rotulo="Impressora" className="w-56">
+                <Select valor={p.impressora.modelo} aoMudar={(v) => setP({ ...p, impressora: { ...p.impressora, modelo: v === "elgin-i9" ? "elgin-i9" : v === "generica-58mm" ? "generica-58mm" : v === "generica-80mm" ? "generica-80mm" : "bematech-mp4200th" } })} opcoes={[{ valor: "bematech-mp4200th", rotulo: "Bematech MP4200 TH" }, { valor: "elgin-i9", rotulo: "Elgin i9 e similares" }, { valor: "generica-58mm", rotulo: "Genérica 58 mm" }, { valor: "generica-80mm", rotulo: "Genérica 80 mm" }]} />
+              </Campo>
+              <Campo rotulo="Via" className="w-56">
+                <Select valor={p.impressora.via} aoMudar={(v) => setP({ ...p, impressora: { ...p.impressora, via: v === "escpos-agente" ? "escpos-agente" : "windows-spool" } })} opcoes={[{ valor: "windows-spool", rotulo: "Windows Spooler (recomendado)" }, { valor: "escpos-agente", rotulo: "ESC/POS agente local" }]} />
+              </Campo>
+              <Campo rotulo="Porta / fila do Windows" className="w-40"><Input valor={p.impressora.porta} aoMudar={(v) => setP({ ...p, impressora: { ...p.impressora, porta: v } })} className="font-mono" placeholder="USB001 ou COM2" /></Campo>
+              <Campo rotulo="Corte" className="w-40">
+                <Select valor={p.impressora.corte} aoMudar={(v) => setP({ ...p, impressora: { ...p.impressora, corte: v === "total" ? "total" : v === "serrilha" ? "serrilha" : "parcial" } })} opcoes={[{ valor: "parcial", rotulo: "Parcial" }, { valor: "total", rotulo: "Total" }, { valor: "serrilha", rotulo: "Serrilheira (manual)" }]} />
+              </Campo>
+            </div>
+          </Card>
+          <Card>
             <CardTitulo titulo="Prévia e gravação" descricao="Resumo do que vai sair no cupom" icone="check" />
             <ul className="space-y-1 text-[12px] text-ink-600">
               <li>• {p.nroVias} via{p.nroVias > 1 ? "s" : ""} · {p.layoutCupom} · fonte {p.tamanhoFonte}</li>

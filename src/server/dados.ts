@@ -109,6 +109,21 @@ export type ProdutoDto = {
   ativo: boolean;
   cardapio?: boolean;
   imagemVersao?: string | null;
+  /** Promoção (null = sem oferta). */
+  precoPromo: number | null;
+  promocaoInicio: string;
+  promocaoFim: string;
+  destacarPromo: boolean;
+  /** Desconto máximo item em % (0 = usa só o limite geral quando habilitado). */
+  descontoMaximo: number;
+  controlaEstoque: boolean;
+  codigoBalanca: number | null;
+  ipiCst: string;
+  ipiAliq: number;
+  mva: number;
+  origemMercadoria: string;
+  infoNfe: string;
+  isentoIcms: boolean;
   ncm: string;
   cfop: string;
   csosn: string;
@@ -154,6 +169,19 @@ export async function listarProdutos(empresaId: string, apenasAtivos = false) {
       ativo: p.ativo,
       cardapio: p.cardapio === true,
       imagemVersao: p.imagemVersao,
+      precoPromo: p.precoPromo != null ? N(p.precoPromo, 4) : null,
+      promocaoInicio: p.promocaoInicio ? iso(p.promocaoInicio) : "",
+      promocaoFim: p.promocaoFim ? iso(p.promocaoFim) : "",
+      destacarPromo: p.destacarPromo === true,
+      descontoMaximo: N(p.descontoMaximo, 2),
+      controlaEstoque: p.controlaEstoque !== false,
+      codigoBalanca: p.codigoBalanca ?? null,
+      ipiCst: p.ipiCst ?? "00",
+      ipiAliq: N(p.ipiAliq),
+      mva: N(p.mva),
+      origemMercadoria: p.origemMercadoria ?? "0",
+      infoNfe: p.infoNfe ?? "",
+      isentoIcms: p.isentoIcms === true,
       ncm: p.ncm,
       cfop: p.cfop,
       csosn: p.csosn,

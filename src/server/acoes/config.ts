@@ -180,7 +180,7 @@ export async function salvarConfigPdv(bruto: unknown): Promise<Resultado> {
       entidade: "pdv_config",
       registroId: empresa.id,
       resumo: `Configuração de PDV/impressão atualizada (vias ${cfg.nroVias}, layout ${cfg.layoutCupom}, confirmação ${cfg.confirmarAntesImprimir ? "sim" : "não"})`,
-      alteracoes: { nroVias: cfg.nroVias, layoutCupom: cfg.layoutCupom, confirmarAntesImprimir: cfg.confirmarAntesImprimir, imprimeLogo: cfg.imprimeLogo, confissaoDivida: cfg.confissaoDivida, pixEstatico: cfg.pixEstatico ? "configurado" : "vazio", permitirVendaSemEstoque: cfg.permitirVendaSemEstoque },
+      alteracoes: { nroVias: cfg.nroVias, layoutCupom: cfg.layoutCupom, confirmarAntesImprimir: cfg.confirmarAntesImprimir, imprimeLogo: cfg.imprimeLogo, confissaoDivida: cfg.confissaoDivida, pixEstatico: cfg.pixEstatico ? "configurado" : "vazio", permitirVendaSemEstoque: cfg.permitirVendaSemEstoque, corPrimaria: cfg.corPrimaria, corFundo: cfg.corFundo, logomarca: Boolean(cfg.logomarcaUrl), slidePromocoes: cfg.slidePromocoes, usarPrecoPromocional: cfg.usarPrecoPromocional, descontos: cfg.descontos, balancaHabilitada: cfg.balanca.habilitada, impressoraModelo: cfg.impressora.modelo },
     });
     revalidatePath("/config");
     revalidatePath("/pdv");

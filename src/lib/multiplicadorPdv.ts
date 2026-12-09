@@ -18,6 +18,8 @@ export type LinhaItemPdv = {
   unidade: string;
   estoque: number;
   pesavel: boolean;
+  /** Desconto no item em % (0–100). Usado quando a empresa habilita “Desconto no item”. */
+  descontoItem?: number;
 };
 
 export type ProdutoAdicaoPdv = {

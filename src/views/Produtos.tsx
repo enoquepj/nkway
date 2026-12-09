@@ -1,13 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { ConsultaNcm } from "@/components/ConsultaNcm";
-import { ConsultaCest, type OrigemCest } from "@/components/ConsultaCest";
-import { FotoProdutoCampo } from "@/components/FotoProdutoCampo";
-import { PerfilFiscalProduto } from "@/components/PerfilFiscalProduto";
+import { useRouter } from "next/navigation";
+import { CadastroProdutoModal } from "@/components/CadastroProdutoModal";
 import type { ComplementoProdutoDto, PerfilFiscalResumoDto } from "@/server/dados";
-import { PARAMETROS_TRIBUTARIOS_VAZIOS } from "@/lib/tributacao";
 import {
   Badge,
   BarraFiltros,
@@ -28,7 +25,6 @@ import {
 } from "@/components/ui";
 import { Tabela, type Coluna } from "@/components/Tabela";
 import { alternarItem, casaTexto } from "@/lib/filtros";
-import { caminhoFotoProduto } from "@/lib/fotoProduto";
 import { ROTULO_SITUACAO, UNIDADES_LISTA, moeda, num, round2, soDigitos, validarGtin } from "@/lib/dominio";
 import {
   alternarProduto,
@@ -59,6 +55,19 @@ const VAZIO: ProdutoInput = {
   cfop: "5102",
   csosn: "102",
   icmsAliq: 0,
+  precoPromo: null,
+  promocaoInicio: null,
+  promocaoFim: null,
+  destacarPromo: false,
+  descontoMaximo: 0,
+  controlaEstoque: true,
+  codigoBalanca: null,
+  ipiCst: "00",
+  ipiAliq: 0,
+  mva: 0,
+  origemMercadoria: "0",
+  infoNfe: "",
+  isentoIcms: false,
 };
 
 const ROTULO_EXCECAO: Record<string, string> = {
@@ -80,7 +89,6 @@ export function ProdutosView({
   perfis = [],
   complementos = {},
   regime = "todos",
-  crt = 1,
 }: {
   produtos: ProdutoDto[];
   categorias: string[];
@@ -89,9 +97,57 @@ export function ProdutosView({
   perfis?: PerfilFiscalResumoDto[];
   complementos?: Record<string, ComplementoProdutoDto>;
   regime?: string;
+  /** Continua aceito do servidor para compatibilidade; o layout atual não usa. */
   crt?: number;
 }) {
   const toast = useToast();
+  const router = useRouter();
+  const salvarComAcao = useCallback(async (acao: "manter" | "novo") => {
+    setOcupado(true);
+    setFormErro("");
+    const r = await salvarProduto({ ...(editando ?? VAZIO), id: editando?.id });
+    setOcupado(false);
+    if (!r.ok) {
+      setFormErro(r.erro);
+      return;
+    }
+    toast(r.aviso ?? (editando?.id ? "Produto atualizado." : "Produto cadastrado."));
+    if (acao === "novo") setEditando({ ...VAZIO });
+    else setEditando(null);
+    router.refresh();
+  }, [editando, router, toast]);
+
+  const criarVariacoes = useCallback(async (variacoes: { nome: string; sku: string; gtin: string; estoque: number; preco: number }[]) => {
+    if (variacoes.length === 0) return;
+    if (!editando) return;
+    setOcupado(true);
+    setFormErro("");
+    const erros: string[] = [];
+    for (const v of variacoes) {
+      const r = await salvarProduto({
+        ...VAZIO,
+        nome: v.nome,
+        sku: v.sku,
+        gtin: v.gtin.trim() ? v.gtin : "SEM GTIN",
+        estoque: v.estoque,
+        preco: v.preco,
+        custo: editando.custo,
+        categoria: editando.categoria,
+        marca: editando.marca,
+        unidade: editando.unidade,
+        cfop: editando.cfop,
+        csosn: editando.csosn,
+        icmsAliq: editando.icmsAliq,
+        ncm: editando.ncm,
+        cest: editando.cest,
+      });
+      if (!r.ok) erros.push(`${v.sku}: ${r.erro}`);
+    }
+    setOcupado(false);
+    if (erros.length) setFormErro(erros.slice(0, 4).join(" · "));
+    toast(erros.length ? `${variacoes.length - erros.length} variação(ões) criada(s); ${erros.length} com erro.` : `${variacoes.length} variação(ões) cadastrada(s).`);
+    router.refresh();
+  }, [editando, router, toast]);
   const [busca, setBusca] = useState("");
   const [cats, setCats] = useState<string[]>([]);
   const [marcas, setMarcas] = useState<string[]>([]);
@@ -195,7 +251,6 @@ export function ProdutosView({
   const [sobrescreverNcmCest, setSobrescreverNcmCest] = useState(false);
   const [formErro, setFormErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [fotoProcessando, setFotoProcessando] = useState(false);
   const [manutencao, setManutencao] = useState(false);
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [modoManutencao, setModoManutencao] = useState("percentual");
@@ -511,211 +566,24 @@ export function ProdutosView({
 
       <Tabela colunas={colunas} linhas={linhas} chave={(p) => p.id} nomeExportar="nkway-produtos" tamanhoPagina={20} vazio="Nada encontrado — ajuste os filtros ou cadastre um produto." />
 
-      {/* modal cadastro/edição */}
-      <Modal
+      {/* modal cadastro/edição (layout novo) */}
+      <CadastroProdutoModal
         aberto={!!editando}
-        aoFechar={() => setEditando(null)}
-        titulo={editando?.id ? "Editar produto" : "Novo produto"}
-        descricao="Os campos fiscais entram na NFC-e/NF-e emitida pelo PDV"
-        rodape={
-          <>
-            {editando?.gtin !== undefined && (
-              <span className="mr-auto text-[11.5px] text-ink-400">
-                {validarGtin(editando?.gtin ?? "") ? "GTIN com dígito verificador válido" : "GTIN inválido — confira o código de barras"}
-              </span>
-            )}
-            <Button variante="secundario" onClick={() => setEditando(null)}>
-              Cancelar
-            </Button>
-            <Button
-              disabled={ocupado || fotoProcessando}
-              onClick={async () => {
-                if (!editando) return;
-                setOcupado(true);
-                const r = await salvarProduto({ ...editando, id: editando.id });
-                setOcupado(false);
-                if (!r.ok) return setFormErro(r.erro);
-                toast(r.aviso ?? (editando.id ? "Produto atualizado." : "Produto cadastrado."));
-                setEditando(null);
-              }}
-            >
-              Salvar produto
-            </Button>
-          </>
-        }
-      >
-        {editando && (
-          <div className="space-y-3">
-            {formErro && <p className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">{formErro}</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Campo rotulo="Nome" obrigatorio className="sm:col-span-2">
-                <Input valor={editando.nome} aoMudar={(v) => setEditando({ ...editando, nome: v })} placeholder="ARROZ TIPO 1 5KG" />
-              </Campo>
-              <div className="space-y-3 rounded-lg bg-ink-50 p-3 sm:col-span-2">
-                <FotoProdutoCampo
-                  key={editando.id ?? "novo"}
-                  src={editando.imagemProduto === null ? null : editando.imagemProduto ? `data:image/jpeg;base64,${editando.imagemProduto}` : editando.id && editando.imagemVersao ? caminhoFotoProduto(editando.id, editando.imagemVersao) : null}
-                  ocupado={ocupado || fotoProcessando}
-                  aoProcessar={setFotoProcessando}
-                  aoMudar={(imagemProduto) => setEditando((p) => p ? { ...p, imagemProduto } : p)}
-                  aoErro={setFormErro}
-                />
-                <label className="flex items-start gap-2 text-[12px]">
-                  <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-way-600" checked={editando.cardapio === true} onChange={(e) => setEditando({ ...editando, cardapio: e.target.checked })} />
-                  <span><strong>Cardápio</strong><br /><span className="text-ink-500">Mostrar este produto ativo na tela inicial do app. Ao tocar, abre uma nova venda com ele.</span></span>
-                </label>
-              </div>
-              <Campo
-                rotulo="Código interno (chave)"
-                dica={editando.id ? "Chave numérica única — não pode ser alterado" : "Gerado automaticamente ao salvar (numérico e único)"}
-              >
-                <Input
-                  valor={editando.id ? editando.sku : "Automático (numérico)"}
-                  disabled
-                  readOnly
-                  className="cursor-not-allowed bg-ink-50 font-mono text-ink-500"
-                />
-              </Campo>
-              <Campo rotulo="GTIN (código de barras · 8 a 14 dígitos)">
-                <Input
-                  valor={editando.gtin}
-                  aoMudar={(v) => {
-                    const maiusculo = v.toUpperCase();
-                    if ("SEM GTIN".startsWith(maiusculo) && /\D/.test(maiusculo)) {
-                      setEditando({ ...editando, gtin: maiusculo });
-                      return;
-                    }
-                    setEditando({ ...editando, gtin: v.replace(/\D/g, "").slice(0, 14) });
-                  }}
-                  maxLength={14}
-                  inputMode="numeric"
-                  placeholder="7891234567895 ou SEM GTIN"
-                  className="font-mono"
-                />
-              </Campo>
-              <Campo rotulo="Categoria">
-                <Input valor={editando.categoria} aoMudar={(v) => setEditando({ ...editando, categoria: v })} placeholder="Mercearia" />
-              </Campo>
-              <Campo rotulo="Marca">
-                <Input valor={editando.marca} aoMudar={(v) => setEditando({ ...editando, marca: v })} placeholder="Linha Way" />
-              </Campo>
-              <Campo rotulo="Unidade comercial (uCom)">
-                <Select valor={editando.unidade} aoMudar={(v) => setEditando({ ...editando, unidade: v })} opcoes={UNIDADES_LISTA.map((u) => ({ valor: u, rotulo: u }))} />
-              </Campo>
-              <Campo rotulo="Vendido por peso (balança)">
-                <Select
-                  valor={editando.pesavel ? "sim" : "nao"}
-                  aoMudar={(v) => setEditando({ ...editando, pesavel: v === "sim", ...(v === "sim" ? { unidade: "KG" } : {}) })}
-                  opcoes={[{ valor: "nao", rotulo: "Não — contagem" }, { valor: "sim", rotulo: "Sim — KG" }]}
-                />
-              </Campo>
-              <Campo rotulo="Custo (R$)">
-                <Input
-                  dinheiro
-                  valor={String(editando.custo)}
-                  aoMudar={(v) => {
-                    const novoCusto = Number(v.replace(",", ".")) || 0;
-                    const precoMantido = editando.preco > 0 ? editando.preco : round2(novoCusto * (1 + (Number(markupSugerido.replace(",", ".")) || 40) / 100));
-                    if (novoCusto > 0 && precoMantido > 0) {
-                      setMarkupSugerido(String(round2(((precoMantido - novoCusto) / novoCusto) * 100)));
-                    }
-                    setEditando({ ...editando, custo: novoCusto, preco: precoMantido });
-                  }}
-                />
-              </Campo>
-              <Campo rotulo="Preço de venda (R$)">
-                <Input
-                  dinheiro
-                  valor={String(editando.preco)}
-                  aoMudar={(v) => {
-                    const novoPreco = Number(v.replace(",", ".")) || 0;
-                    if (editando.custo > 0 && novoPreco > 0) {
-                      setMarkupSugerido(String(round2(((novoPreco - editando.custo) / editando.custo) * 100)));
-                    }
-                    setEditando({ ...editando, preco: novoPreco });
-                  }}
-                />
-              </Campo>
-            </div>
-            <div className="flex flex-wrap items-end gap-3 rounded-lg bg-ink-50 p-3">
-              <Campo rotulo="Markup (%)" className="w-32">
-                <Input dinheiro valor={markupSugerido} aoMudar={setMarkupSugerido} placeholder="40" />
-              </Campo>
-              <Button
-                tamanho="sm"
-                variante="secundario"
-                className="mb-1"
-                onClick={() => {
-                  const m = Number(markupSugerido.replace(",", ".")) || 0;
-                  setEditando({ ...editando, preco: round2(editando.custo * (1 + m / 100)) });
-                }}
-              >
-                Aplicar ao preço
-              </Button>
-              <span className="mb-2 text-[12px] text-ink-500">
-                margem atual <b className={cn("tabular font-bold", editando.preco > 0 && (editando.preco - editando.custo) / editando.preco < 0.1 ? "text-rose-600" : "text-way-700")}>{(editando.preco > 0 ? ((editando.preco - editando.custo) / editando.preco) * 100 : 0).toFixed(1)}%</b> · markup atual{" "}
-                <b className="tabular font-bold text-ink-800">{(editando.custo > 0 ? ((editando.preco - editando.custo) / editando.custo) * 100 : 0).toFixed(1)}%</b> · lucro unitário{" "}
-                <b className="tabular font-bold text-ink-800">{moeda(round2(editando.preco - editando.custo))}</b>
-              </span>
-            </div>
-            <ConsultaNcm valor={editando.ncm} aoMudar={(ncm) => setEditando({ ...editando, ncm })} podeAtualizar={podeFiscal} disabled={ocupado} />
-            <ConsultaCest valor={editando.cest ?? ""} ncm={editando.ncm} aoMudar={(cest, origem: OrigemCest) => setEditando({ ...editando, cest, cestOrigem: origem })} podeGerenciar={podeFiscal} disabled={ocupado} />
-            {podeFiscal && (
-              <PerfilFiscalProduto
-                produtoId={editando.id ?? null}
-                perfilIdVinculado={editando.id ? (complementos[editando.id]?.perfilId ?? null) : null}
-                perfis={perfis}
-                perfilSelecionado={perfilSel}
-                aoSelecionarPerfil={setPerfilSel}
-                sobrescreverNcmCest={sobrescreverNcmCest}
-                aoMudarSobrescrever={setSobrescreverNcmCest}
-                aoAplicarRascunho={(hash) => setEditando({ ...editando, perfilId: perfilSel || null, sobrescreverNcmCest, perfilHash: hash })}
-                aoDesvincularRascunho={() => { setPerfilSel(""); setEditando({ ...editando, perfilId: null, sobrescreverNcmCest: false, perfilHash: "" }); }}
-                dadosBase={{ ...PARAMETROS_TRIBUTARIOS_VAZIOS, ncm: editando.ncm, cest: editando.cest ?? "", cfop: editando.cfop, csosn: editando.csosn, icmsAliq: String(editando.icmsAliq) }}
-                regime={regime}
-                disabled={ocupado}
-              />
-            )}
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Campo rotulo="Estoque atual">
-                <Input dinheiro valor={String(editando.estoque)} aoMudar={(v) => setEditando({ ...editando, estoque: Number(v.replace(",", ".")) || 0 })} />
-              </Campo>
-              <Campo rotulo="Estoque mínimo">
-                <Input dinheiro valor={String(editando.estoqueMin)} aoMudar={(v) => setEditando({ ...editando, estoqueMin: Number(v.replace(",", ".")) || 0 })} />
-              </Campo>
-
-              <Campo rotulo="CSOSN / CST (2 ou 3 dígitos)">
-                <Input
-                  valor={editando.csosn}
-                  aoMudar={(v) => setEditando({ ...editando, csosn: v.replace(/\D/g, "").slice(0, 3) })}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={3}
-                  placeholder="102 ou 00"
-                  className="font-mono"
-                />
-              </Campo>
-              <Campo rotulo="CFOP venda (4 dígitos)">
-                <Input
-                  valor={editando.cfop}
-                  aoMudar={(v) => setEditando({ ...editando, cfop: v.replace(/\D/g, "").slice(0, 4) })}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  maxLength={4}
-                  placeholder="5102"
-                  className="font-mono"
-                />
-              </Campo>
-              <Campo rotulo="Alíquota ICMS (%)">
-                <Input dinheiro valor={String(editando.icmsAliq)} aoMudar={(v) => setEditando({ ...editando, icmsAliq: Number(v.replace(",", ".")) || 0 })} />
-              </Campo>
-              <Campo rotulo="Situação">
-                <Select valor={editando.ativo ? "ativo" : "inativo"} aoMudar={(v) => setEditando({ ...editando, ativo: v === "ativo" })} opcoes={[{ valor: "ativo", rotulo: "Ativo para venda" }, { valor: "inativo", rotulo: "Inativo" }]} />
-              </Campo>
-            </div>
-          </div>
-        )}
-      </Modal>
+        editando={editando}
+        onChange={(fn) => setEditando((p) => (p ? (fn(p) as typeof p) : p))}
+        onFechar={() => setEditando(null)}
+        onSalvar={async () => editando && salvarComAcao("manter")}
+        onSalvarNovo={async () => editando && salvarComAcao("novo")}
+        onCriarVariacoes={criarVariacoes}
+        salvando={ocupado}
+        erro={formErro}
+        podeFiscal={podeFiscal}
+        perfis={perfis}
+        complementos={complementos}
+        regime={regime}
+        markupSugerido={markupSugerido}
+        aoMudarMarkup={setMarkupSugerido}
+      />
 
       {/* manutenção de preços em massa */}
       <Modal

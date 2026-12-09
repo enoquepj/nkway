@@ -1,3 +1,14 @@
+## Melhorias do PDV (entrega local, 2026-12-09)
+
+Base conferida no GitHub/produção: `e46c66f`. Pagamento dividido, estoque e Cardápio já publicados e testados. Este pacote acrescenta apenas melhorias de PDV —
+
+- **Config → PDV e impressão → 11 · Cores, logomarca e slide de promoções**: cores do PDV/consulta, logomarca (PNG/JPEG de até 48 KB no cadastro), slide rotativo de ofertas (5 s) na tela inicial e na tela de consulta (F7), opção de usar o preço promocional do produto na venda.
+- **Aba 12 · Descontos**: mestre “Habilitar desconto nas vendas” (desligado trava item e fechamento), item ligável/desligável, fechamento ligável/desligável, validação do % máximo do item (cadastro de produto) e do % máximo geral (default 10% sobre o subtotal líquido) — reforçada no servidor em `pdvCore.ts`.
+- **Cadastro de produtos reformulado** em 4 abas (Venda e Preços / Estoque e Grade / Fiscal e Tributação / PDV e Balança), conforme imagens enviadas, com F2/F3, calculadora de margem, promocional e gerador de grade (cores/tamanhos) e campos fiscais adicionais.
+- Migração aditiva `2026-12-09-pdv-2` (nk_produto): `preco_promo`, `promocao_inicio`, `promocao_fim`, `destacar_promo`, `desconto_maximo`, `controla_estoque`, `codigo_balanca`, `ipi_cst`, `ipi_aliq`, `mva`, `origem_mercadoria`, `info_nfe`, `isento_icms`. Não recria nem altera dados existentes.
+- Balança (ao vivo por ENQ/TCP) e Elgin i9 / Bematech MP4200 TH: suporte técnico documentado em `docs/BALANCA_E_IMPRESSORAS_TERMICAS.md` (etiqueta EAN-13 já funciona; leitura ao vivo exige agente local, protótipo incluído).
+- **Não publicado. Validar a migração em prévia local com o banco de teste antes de produção.** Sem APK neste pacote (app não alterado).
+
 ## Estoque e Cardápio do app (entrega local, 2026-12-08)
 
 Bases conferidas: ERP GitHub/produção `11ec47a`, app `dbaaf14`. Pagamento dividido está publicado no código e foi testado pela usuária. Este pacote não altera a cobrança.

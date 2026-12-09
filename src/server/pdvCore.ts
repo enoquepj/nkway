@@ -11,6 +11,17 @@ import { db } from "@/db";
 import { caixaSessoes, clientes, contas, movimentos, pdvConfigs, produtos, vendaItens, vendas } from "@/db/schema";
 import { hojeISO, round2, somaDias, valorAPrazo } from "@/lib/dominio";
 import { erroEstoquePdv, qtdEstoquePdv, totalizarQuantidadesPdv } from "@/lib/estoquePdv";
+import { lerRegrasDescontoPdv, validarDescontoFechamento, REGRAS_DESCONTO_PADRAO } from "@/lib/descontosPdv";
+
+/** Regras de desconto da empresa a partir da config do PDV (fallback: padrão liberado). */
+async function lerRegrasDescontoPdvDeEmpresa(empresaId: string) {
+  try {
+    const [linha] = await db.select({ dados: pdvConfigs.dados }).from(pdvConfigs).where(eq(pdvConfigs.empresaId, empresaId)).limit(1);
+    return lerRegrasDescontoPdv(linha?.dados ?? {});
+  } catch {
+    return REGRAS_DESCONTO_PADRAO;
+  }
+}
 import { normalizarPagamentosLiquidosPdv, parcelasParaGravarPdv, trocoDaVendaGravadaPdv, validarCreditoVendaPdv } from "@/lib/pagamentoPdv";
 import type { SituacaoFiscalVenda } from "@/lib/situacaoFiscal";
 import { diagnosticoEmissorServidor, transmitirVendaParaEmissor } from "@/server/emissorFiscalCore";
@@ -159,6 +170,18 @@ export async function gravarOperacaoPdv(params: {
   const frete = Math.max(0, round2(params.frete || 0));
   const total = round2(subtotal - desconto + frete);
   if (total < 0) return { ok: false, erro: "O desconto não pode superar o subtotal." };
+
+  // Reforço no servidor das regras de desconto (Configurações → PDV e impressão → Descontos).
+  if (!ehDav) {
+    const regras = await lerRegrasDescontoPdvDeEmpresa(params.empresaId);
+    if (desconto > 0 && !regras.habilitarDesconto) {
+      return { ok: false, erro: "Descontos desabilitados nesta empresa." };
+    }
+    if (desconto > 0) {
+      const conferido = validarDescontoFechamento(regras, { subtotal, descontoItemTotal: 0, descontoFechamento: desconto });
+      if (!conferido.ok) return { ok: false, erro: `Desconto recusado pelas regras da empresa: ${conferido.erro}` };
+    }
+  }
 
   const pagamentos = (Array.isArray(params.pagamentos) ? params.pagamentos : [])
     .map((p) => ({

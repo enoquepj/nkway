@@ -12,7 +12,6 @@ import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import pg from "pg";
 import ts from "typescript";
 
 const RAIZ = process.cwd();
@@ -70,6 +69,8 @@ const balcaoMod = carregarModuloTs("src/lib/balcaoPdv.ts");
 const atalhosMod = carregarModuloTs("src/lib/atalhosPdv.ts");
 const multMod = carregarModuloTs("src/lib/multiplicadorPdv.ts");
 const estoqueMod = carregarModuloTs("src/lib/estoquePdv.ts");
+const descMod = carregarModuloTs("src/lib/descontosPdv.ts");
+const promoMod = carregarModuloTs("src/lib/promocoesPdv.ts");
 
 let passou = 0;
 function testar(id, descricao, fn) {
@@ -82,6 +83,41 @@ function testar(id, descricao, fn) {
 }
 
 console.log("→ Complemento PDV 2/3 — Testes unitários, regras de caixa e balcão");
+
+await testar("D01", "Regras de desconto: mestre desligado trava tudo; geral valida no subtotal", () => {
+  const padrao = descMod.lerRegrasDescontoPdv(undefined);
+  assert.equal(padrao.habilitarDesconto, true);
+  assert.equal(padrao.descontoMaxGeralPct, 10);
+  const off = { ...padrao, habilitarDesconto: false };
+  assert.equal(descMod.validarDescontoItem(off, 10, 100).ok, false);
+  assert.equal(descMod.validarDescontoFechamento(off, { subtotal: 100, descontoItemTotal: 0, descontoFechamento: 1 }).ok, false);
+  const fecha = descMod.validarDescontoFechamento(padrao, { subtotal: 100, descontoItemTotal: 0, descontoFechamento: 11 });
+  assert.equal(fecha.ok, false);
+  const fechaOk = descMod.validarDescontoFechamento(padrao, { subtotal: 100, descontoItemTotal: 0, descontoFechamento: 10 });
+  assert.equal(fechaOk.ok, true);
+  assert.equal(descMod.totalDesconto(padrao, { subtotal: 100, descontoItemTotal: 25, descontoFechamento: 30 }), 55);
+});
+
+await testar("D02", "Desconto do item respeita o % máximo do produto quando configurado", () => {
+  const padrao = descMod.lerRegrasDescontoPdv(undefined);
+  assert.equal(descMod.validarDescontoItem(padrao, 6, 5).ok, false);
+  assert.equal(descMod.validarDescontoItem(padrao, 5, 5).ok, true);
+  const livre = descMod.lerRegrasDescontoPdv({ validarDescontoMaxItem: false });
+  assert.equal(descMod.validarDescontoItem(livre, 49, 5).ok, true);
+});
+
+await testar("P01", "Promoções: só vigente e mais barata; ordena destaque primeiro", () => {
+  const hoje = "2026-12-10";
+  const ativas = promoMod.promocoesAtivas([
+    { id: "a", preco: 100, precoPromo: 80, destacarPromo: true },
+    { id: "b", preco: 50, precoPromo: 40, promocaoInicio: "2030-01-01" },
+    { id: "c", preco: 50, precoPromo: 50 },
+    { id: "d", preco: 20, precoPromo: 18, promocaoFim: "2000-01-01" },
+  ], 10, hoje);
+  assert.deepEqual(ativas.map((p) => p.id), ["a"]);
+  assert.equal(promoMod.precoVendidoPdv({ preco: 100, precoPromo: 80 }, true, hoje), 80);
+  assert.equal(promoMod.precoVendidoPdv({ preco: 100, precoPromo: 80 }, false, hoje), 100);
+});
 
 await testar("E01", "Produto zerado é identificado e só entra com configuração ligada", () => {
   const p = { id: "prod-zero", nome: "Pão", estoque: 0, unidade: "UN", preco: 5, pesavel: false };
@@ -460,6 +496,7 @@ await testar("T12", "ATALHOS_PDV documenta F7 e F9 e bateria HTTP /api/diagnosti
 
   if (online) {
     const dbUrl = (fs.readFileSync(path.join(RAIZ, ".env"), "utf8").match(/^DATABASE_URL=(.*)$/m) || [])[1];
+    const { default: pg } = await import("pg");
     const pool = new pg.Pool({ connectionString: dbUrl, max: 2 });
     try {
       const r = await pool.query(
@@ -512,4 +549,4 @@ await testar("T12", "ATALHOS_PDV documenta F7 e F9 e bateria HTTP /api/diagnosti
   }
 });
 
-console.log(`\nNKWAY Complemento PDV 2/3: ${passou}/12 suítes aprovadas.`);
+console.log(`\nNKWAY Complemento PDV 2/3: ${passou}/15 suítes aprovadas.`);
