@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { DavA4Pdv } from "@/components/DavA4Pdv";
 import { Impressao, type AlvoImpresso } from "@/components/Impressao";
@@ -2057,7 +2057,7 @@ export function PdvView({
   const resumoFilaOffline = useMemo(() => resumirFilaOfflinePdv(itensFilaOffline), [itensFilaOffline]);
 
   const idadeFilaHoras = idadeFilaOfflineHoras(itensFilaOffline);
-  const temaPdv = { ["--pdv-cor" as string]: pdvConfig.corPrimaria, ["--pdv-fundo" as string]: pdvConfig.corFundo } as React.CSSProperties;
+  const temaPdv = { ["--pdv-cor" as string]: pdvConfig.corPrimaria, ["--pdv-fundo" as string]: pdvConfig.corFundo } as CSSProperties;
   return (
     <div className="pdv-tema flex h-[100dvh] w-full flex-col overflow-hidden" style={{ ...temaPdv, background: "var(--pdv-fundo)" }}>
       <style>{`.pdv-tema{--pdv-hover:color-mix(in srgb,var(--pdv-cor) 82%, #000 18%)}.pdv-tema .bg-way-600{background-color:var(--pdv-cor)!important}.pdv-tema .hover\\:bg-way-700:hover,.pdv-tema .hover\\:bg-way-600:hover{background-color:var(--pdv-hover)!important}.pdv-tema .ring-way-700{--tw-ring-color:var(--pdv-hover)!important}.pdv-tema .ring-way-600{--tw-ring-color:var(--pdv-cor)!important}.pdv-tema .text-way-800,.pdv-tema .text-way-700,.pdv-tema .text-way-600{color:var(--pdv-cor)!important}.pdv-tema .bg-way-50{background-color:color-mix(in srgb,var(--pdv-cor) 10%, #fff 90%)!important}.pdv-tema .ring-way-200{--tw-ring-color:color-mix(in srgb,var(--pdv-cor) 45%, #fff 55%)!important}`}</style>
@@ -2280,7 +2280,7 @@ export function PdvView({
           {pdvConfig.slidePromocoes && linhas.length === 0 && !termo.trim() && (
             <PromocoesSlide
               produtos={produtos}
-              aoSelecionar={(oferta) => adicionar({ ...oferta, precoPromo: oferta.precoPromo ?? null } as ProdutoDto)}
+              aoSelecionar={(oferta) => adicionar(oferta as unknown as ProdutoDto)}
               rodape="Toque para incluir na venda"
             />
           )}

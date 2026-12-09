@@ -50,6 +50,7 @@ export type ProdutoInput = {
   descontoMaximo?: number;
   controlaEstoque?: boolean;
   codigoBalanca?: number | null;
+  localizacao?: string;
   ipiCst?: string;
   ipiAliq?: number;
   mva?: number;
@@ -162,6 +163,7 @@ export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
       const valores = {
         nome: nome.toUpperCase(), sku: skuFixo, gtin: texto(input.gtin).trim() || "SEM GTIN",
         categoria: texto(input.categoria).trim() || "Geral", marca: texto(input.marca).trim(), unidade: input.unidade,
+        localizacao: texto(input.localizacao).trim().slice(0, 64),
         custo: round2(input.custo), preco: round2(input.preco), estoqueMin: Math.max(0, input.estoqueMin),
         pesavel: input.pesavel, ativo: input.ativo, ncm, cest,
         precoPromo: precoPromo === null || precoPromo === 0 ? null : Number(precoPromo.toFixed(4)),

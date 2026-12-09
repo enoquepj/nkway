@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
 import { validarGtin } from "@/lib/dominio";
 import { FotoProdutoCampo } from "@/components/FotoProdutoCampo";
 import { ConsultaNcm } from "@/components/ConsultaNcm";
@@ -126,7 +125,7 @@ export function CadastroProdutoModal({
           <span className="font-semibold text-white">Cadastro de Produto</span>
           <span className="rounded bg-ink-800 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-emerald-300 ring-1 ring-inset ring-emerald-700">{editando.id ? "Editar produto" : "Novo Produto"}</span>
         </div>
-        <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded p-1.5 text-ink-400 transition hover:bg-ink-800 hover:text-white"><X className="size-5" /></button>
+        <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded p-1.5 text-ink-400 transition hover:bg-ink-800 hover:text-white"><span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1 }}>×</span></button>
       </div>
 
       {/* Corpo rolável */}
@@ -429,10 +428,10 @@ export function CadastroProdutoModal({
                     </label>
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <label className="block text-[11px] font-semibold text-ink-700">Alíquota PIS (%)
-                        <input inputMode="decimal" value={String(editando.pisAliq).replace(".", ",")} onChange={(e) => onChange((p) => ({ ...p, pisAliq: Number(e.target.value.replace(",", ".")) || 0 }))} className="mt-1 block w-full rounded-lg border border-ink-200 px-3 py-2 text-right tabular text-[12px] outline-none focus:border-emerald-600" />
+                        <input value="0,65" readOnly className="mt-1 block w-full rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-right tabular text-[12px] text-ink-500 outline-none" />
                       </label>
                       <label className="block text-[11px] font-semibold text-ink-700">Alíquota COFINS (%)
-                        <input inputMode="decimal" value={String(editando.cofinsAliq).replace(".", ",")} onChange={(e) => onChange((p) => ({ ...p, cofinsAliq: Number(e.target.value.replace(",", ".")) || 0 }))} className="mt-1 block w-full rounded-lg border border-ink-200 px-3 py-2 text-right tabular text-[12px] outline-none focus:border-emerald-600" />
+                        <input value="3,00" readOnly className="mt-1 block w-full rounded-lg border border-ink-200 bg-ink-50 px-3 py-2 text-right tabular text-[12px] text-ink-500 outline-none" />
                       </label>
                     </div>
                   </fieldset>

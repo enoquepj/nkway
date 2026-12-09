@@ -102,52 +102,6 @@ export function ProdutosView({
 }) {
   const toast = useToast();
   const router = useRouter();
-  const salvarComAcao = useCallback(async (acao: "manter" | "novo") => {
-    setOcupado(true);
-    setFormErro("");
-    const r = await salvarProduto({ ...(editando ?? VAZIO), id: editando?.id });
-    setOcupado(false);
-    if (!r.ok) {
-      setFormErro(r.erro);
-      return;
-    }
-    toast(r.aviso ?? (editando?.id ? "Produto atualizado." : "Produto cadastrado."));
-    if (acao === "novo") setEditando({ ...VAZIO });
-    else setEditando(null);
-    router.refresh();
-  }, [editando, router, toast]);
-
-  const criarVariacoes = useCallback(async (variacoes: { nome: string; sku: string; gtin: string; estoque: number; preco: number }[]) => {
-    if (variacoes.length === 0) return;
-    if (!editando) return;
-    setOcupado(true);
-    setFormErro("");
-    const erros: string[] = [];
-    for (const v of variacoes) {
-      const r = await salvarProduto({
-        ...VAZIO,
-        nome: v.nome,
-        sku: v.sku,
-        gtin: v.gtin.trim() ? v.gtin : "SEM GTIN",
-        estoque: v.estoque,
-        preco: v.preco,
-        custo: editando.custo,
-        categoria: editando.categoria,
-        marca: editando.marca,
-        unidade: editando.unidade,
-        cfop: editando.cfop,
-        csosn: editando.csosn,
-        icmsAliq: editando.icmsAliq,
-        ncm: editando.ncm,
-        cest: editando.cest,
-      });
-      if (!r.ok) erros.push(`${v.sku}: ${r.erro}`);
-    }
-    setOcupado(false);
-    if (erros.length) setFormErro(erros.slice(0, 4).join(" · "));
-    toast(erros.length ? `${variacoes.length - erros.length} variação(ões) criada(s); ${erros.length} com erro.` : `${variacoes.length} variação(ões) cadastrada(s).`);
-    router.refresh();
-  }, [editando, router, toast]);
   const [busca, setBusca] = useState("");
   const [cats, setCats] = useState<string[]>([]);
   const [marcas, setMarcas] = useState<string[]>([]);
@@ -252,6 +206,52 @@ export function ProdutosView({
   const [formErro, setFormErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [manutencao, setManutencao] = useState(false);
+  const salvarComAcao = useCallback(async (acao: "manter" | "novo") => {
+    setOcupado(true);
+    setFormErro("");
+    const r = await salvarProduto({ ...(editando ?? VAZIO), id: editando?.id });
+    setOcupado(false);
+    if (!r.ok) {
+      setFormErro(r.erro);
+      return;
+    }
+    toast(r.aviso ?? (editando?.id ? "Produto atualizado." : "Produto cadastrado."));
+    if (acao === "novo") setEditando({ ...VAZIO });
+    else setEditando(null);
+    router.refresh();
+  }, [editando, router, toast]);
+
+  const criarVariacoes = useCallback(async (variacoes: { nome: string; sku: string; gtin: string; estoque: number; preco: number }[]) => {
+    if (variacoes.length === 0) return;
+    if (!editando) return;
+    setOcupado(true);
+    setFormErro("");
+    const erros: string[] = [];
+    for (const v of variacoes) {
+      const r = await salvarProduto({
+        ...VAZIO,
+        nome: v.nome,
+        sku: v.sku,
+        gtin: v.gtin.trim() ? v.gtin : "SEM GTIN",
+        estoque: v.estoque,
+        preco: v.preco,
+        custo: editando.custo,
+        categoria: editando.categoria,
+        marca: editando.marca,
+        unidade: editando.unidade,
+        cfop: editando.cfop,
+        csosn: editando.csosn,
+        icmsAliq: editando.icmsAliq,
+        ncm: editando.ncm,
+        cest: editando.cest,
+      });
+      if (!r.ok) erros.push(`${v.sku}: ${r.erro}`);
+    }
+    setOcupado(false);
+    if (erros.length) setFormErro(erros.slice(0, 4).join(" · "));
+    toast(erros.length ? `${variacoes.length - erros.length} variação(ões) criada(s); ${erros.length} com erro.` : `${variacoes.length} variação(ões) cadastrada(s).`);
+    router.refresh();
+  }, [editando, router, toast]);
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [modoManutencao, setModoManutencao] = useState("percentual");
   const [valorManutencao, setValorManutencao] = useState("40");

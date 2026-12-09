@@ -336,7 +336,7 @@ export function ConfigView({
                     canvas.width = Math.max(1, Math.round(img.naturalWidth * escala));
                     canvas.height = Math.max(1, Math.round(img.naturalHeight * escala));
                     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-                    const data = canvas.toDataURL(img.type === "image/png" ? "image/png" : "image/jpeg", 0.85);
+                    const data = canvas.toDataURL("image/jpeg", 0.85);
                     setP({ ...p, logomarcaUrl: data, logomarcaNome: file.name.replace(/\.[^.]+$/, "") });
                   } catch {
                     toast("Não foi possível abrir a imagem.", "erro");
