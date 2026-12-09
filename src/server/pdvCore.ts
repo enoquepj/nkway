@@ -96,6 +96,7 @@ export async function gravarOperacaoPdv(params: {
   clienteId: string | null;
   clienteNome: string;
   desconto: number;
+  descontoItem?: number;
   frete: number;
   pagamentos: Pagamento[];
   modelo: "NFC-e" | "NF-e" | "SAT";
@@ -174,11 +175,16 @@ export async function gravarOperacaoPdv(params: {
   // Reforço no servidor das regras de desconto (Configurações → PDV e impressão → Descontos).
   if (!ehDav) {
     const regras = await lerRegrasDescontoPdvDeEmpresa(params.empresaId);
+    const descontoItem = Math.max(0, round2(Number(params.descontoItem ?? 0) || 0));
+    const descontoFechamento = round2(Math.max(0, desconto - descontoItem));
     if (desconto > 0 && !regras.habilitarDesconto) {
       return { ok: false, erro: "Descontos desabilitados nesta empresa." };
     }
-    if (desconto > 0) {
-      const conferido = validarDescontoFechamento(regras, { subtotal, descontoItemTotal: 0, descontoFechamento: desconto });
+    if (desconto > subtotal) {
+      return { ok: false, erro: "O desconto não pode superar o subtotal." };
+    }
+    if (descontoFechamento > 0) {
+      const conferido = validarDescontoFechamento(regras, { subtotal, descontoItemTotal: descontoItem, descontoFechamento });
       if (!conferido.ok) return { ok: false, erro: `Desconto recusado pelas regras da empresa: ${conferido.erro}` };
     }
   }

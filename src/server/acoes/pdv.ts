@@ -21,6 +21,7 @@ export async function registrarDav(bruto: unknown): Promise<ResultadoVenda> {
       clienteId?: string | null;
       clienteNome?: string;
       desconto?: number;
+      descontoItem?: number;
       frete?: number;
       validade?: string;
       observacao?: string;
@@ -35,6 +36,7 @@ export async function registrarDav(bruto: unknown): Promise<ResultadoVenda> {
       clienteId: texto(input.clienteId) || null,
       clienteNome: texto(input.clienteNome) || "CONSUMIDOR",
       desconto: numero(input.desconto),
+      descontoItem: numero(input.descontoItem),
       frete: numero(input.frete),
       pagamentos: [],
       modelo: "NFC-e",
@@ -55,6 +57,7 @@ export async function registrarVendaSemNota(bruto: unknown): Promise<ResultadoVe
       clienteId?: string | null;
       clienteNome?: string;
       desconto?: number;
+      descontoItem?: number;
       frete?: number;
       pagamentos?: Pagamento[];
       observacao?: string;
@@ -69,6 +72,7 @@ export async function registrarVendaSemNota(bruto: unknown): Promise<ResultadoVe
       clienteId: texto(input.clienteId) || null,
       clienteNome: texto(input.clienteNome) || "CONSUMIDOR",
       desconto: numero(input.desconto),
+      descontoItem: numero(input.descontoItem),
       frete: numero(input.frete),
       pagamentos: input.pagamentos ?? [],
       modelo: "NFC-e",
@@ -117,6 +121,7 @@ export async function registrarVenda(bruto: unknown): Promise<ResultadoVenda> {
       clienteId?: string | null;
       clienteNome?: string;
       desconto?: number;
+      descontoItem?: number;
       frete?: number;
       pagamentos?: Pagamento[];
       tipo?: "fiscal" | "dav" | "sem_nota";
@@ -147,6 +152,7 @@ export async function registrarVenda(bruto: unknown): Promise<ResultadoVenda> {
       clienteId: texto(input.clienteId) || null,
       clienteNome: texto(input.clienteNome) || "CONSUMIDOR",
       desconto: numero(input.desconto),
+      descontoItem: numero(input.descontoItem),
       frete: numero(input.frete),
       pagamentos: input.pagamentos ?? [],
       modelo,
@@ -170,6 +176,7 @@ export async function faturarDav(bruto: unknown): Promise<ResultadoVenda> {
       clienteNome?: unknown;
       pagamentos?: Pagamento[];
       desconto?: unknown;
+      descontoItem?: unknown;
     }>(bruto);
     const davId = texto(input.davId);
     if (!davId) return { ok: false, erro: "Informe o DAV que será faturado." };
@@ -211,6 +218,7 @@ export async function faturarDav(bruto: unknown): Promise<ResultadoVenda> {
       clienteId: clienteIdEfetivo,
       clienteNome: clienteNomeEfetivo,
       desconto: input.desconto !== undefined ? numero(input.desconto) : Number(dav.desconto),
+      descontoItem: input.descontoItem !== undefined ? numero(input.descontoItem) : 0,
       frete: Number(dav.vFrete),
       pagamentos: Array.isArray(input.pagamentos) ? input.pagamentos : [],
       modelo,

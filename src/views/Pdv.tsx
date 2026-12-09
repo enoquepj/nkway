@@ -284,6 +284,8 @@ export function PdvView({
     botaoConfirmacao: "confirmar",
   });
   const [modalConsultaPreco, setModalConsultaPreco] = useState(false);
+  /** Tela de espera: aparece quando não há documento em andamento e ninguém tocou por alguns segundos. */
+  const [ocioso, setOcioso] = useState(false);
   const [buscaConsultaPreco, setBuscaConsultaPreco] = useState("");
   const [indiceConsultaPreco, setIndiceConsultaPreco] = useState(0);
   const [modalEspera, setModalEspera] = useState(false);
@@ -315,6 +317,17 @@ export function PdvView({
   const [docCarregando, setDocCarregando] = useState(false);
   const [imprimindo, setImprimindo] = useState<AlvoImpresso | null>(null);
 
+
+  // Tela de espera (tipo protetor de tela): depois de alguns segundos sem documento, exibe promoções e a logomarca.
+  const temDocumentoAberto = linhas.length > 0 || davCarregado !== null || modalFinalizar || modalAjuda || modalConsultaPreco || modalEspera || modalCancelarVenda || modalSaida || modalDocumentos || modalFilaOffline || confirmandoEmissaoNfce;
+  useEffect(() => {
+    if (temDocumentoAberto) {
+      setOcioso(false);
+      return;
+    }
+    const id = window.setTimeout(() => setOcioso(true), 4000);
+    return () => window.clearTimeout(id);
+  }, [temDocumentoAberto, linhas.length, davCarregado, modalFinalizar]);
   const buscaRef = useRef<HTMLInputElement>(null);
   const descontoRef = useRef<HTMLInputElement>(null);
   const valorParcelaModalRef = useRef<HTMLInputElement>(null);
@@ -1164,7 +1177,8 @@ export function PdvView({
                 itens,
                 clienteId,
                 clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                descontoTotal,
+                desconto: descontoTotal,
+                descontoItem: descontoItensTotal,
                 validade: validadeDav,
                 idFila: idFilaOperacao,
               })
@@ -1176,7 +1190,8 @@ export function PdvView({
                   itens,
                   clienteId,
                   clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                  descontoTotal,
+                  desconto: descontoTotal,
+                  descontoItem: descontoItensTotal,
                   pagamentos: payloadPagamentos,
                 })
               : modo === "sem_nota"
@@ -1184,7 +1199,8 @@ export function PdvView({
                     itens,
                     clienteId,
                     clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                    descontoTotal,
+                    desconto: descontoTotal,
+                    descontoItem: descontoItensTotal,
                     pagamentos: payloadPagamentos,
                     idFila: idFilaOperacao,
                   })
@@ -1192,7 +1208,8 @@ export function PdvView({
                     itens,
                     clienteId,
                     clienteNome: cliente?.nome ?? "CONSUMIDOR",
-                    descontoTotal,
+                    desconto: descontoTotal,
+                    descontoItem: descontoItensTotal,
                     pagamentos: payloadPagamentos,
                     tipo: "fiscal",
                     modelo,
@@ -2524,9 +2541,14 @@ export function PdvView({
             </div>
 
             {linhas.length === 0 ? (
-              <div className="px-6 py-12 text-center">
-                <p className="text-[13px] font-semibold text-ink-500">Nenhum item na venda</p>
-                <p className="mt-1 text-[12px] text-ink-400">
+              <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+                {pdvConfig.logomarcaUrl ? (
+                  <img src={pdvConfig.logomarcaUrl} alt="Logo da empresa" className="max-h-20 max-w-[220px] object-contain" />
+                ) : (
+                  <p className="font-display text-2xl font-black uppercase tracking-tight text-way-800">{empresa.fantasia || empresa.nome}</p>
+                )}
+                <p className="text-[12px] font-semibold text-ink-400">Nenhum item na venda</p>
+                <p className="max-w-[280px] text-[12px] text-ink-400">
                   Bipe o código de barras ou selecione um produto acima. Pressione <kbd className="rounded bg-ink-100 px-1 font-mono text-[11px]">F1</kbd> para ver os atalhos.
                 </p>
               </div>
@@ -2807,6 +2829,32 @@ export function PdvView({
           </Card>
         </aside>
       </div>
+      {ocioso && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Tela de espera — promoções da loja"
+          className="fixed inset-0 z-[70] flex flex-col bg-[#0f1b14] text-white"
+          onClick={() => setOcioso(false)}
+          onKeyDown={(ev) => { if (ev.key) setOcioso(false); }}
+          tabIndex={0}
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-white/10 px-6 py-3">
+            <div className="flex items-center gap-3">
+              {pdvConfig.logomarcaUrl
+                ? <img src={pdvConfig.logomarcaUrl} alt={pdvConfig.logomarcaNome || "Logomarca"} className="h-10 max-w-[180px] rounded bg-white/95 object-contain px-2 py-1" />
+                : <span className="font-display text-lg font-black tracking-tight text-white">{(empresa.fantasia || empresa.nome).toUpperCase()}</span>}
+              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55">Promoções e destaques</span>
+            </div>
+            <button type="button" data-f10-zona="" onClick={() => setOcioso(false)} className="rounded-lg bg-white/10 px-3 py-2 text-sm font-bold text-white/90 hover:bg-white/20">Voltar à venda</button>
+          </div>
+          <PromocoesSlide
+            produtos={produtos}
+            fullscreen
+            rodape="Falando de ofertas"
+          />
+        </div>
+      )}
 
       {/* ETAPA 5 — BARRA DE STATUS INFERIOR + LEGENDA GERADA DE ATALHOS_PDV */}
       <footer className="sem-impressao flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-ink-200 bg-white px-3 py-1.5 text-[11px] text-ink-600 sm:px-4">

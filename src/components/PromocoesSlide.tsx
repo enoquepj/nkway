@@ -19,10 +19,13 @@ export function PromocoesSlide({
   produtos,
   aoSelecionar,
   rodape = "Toque em uma oferta para iniciar a venda",
+  fullscreen = false,
 }: {
   produtos: readonly ProdutoSlidePdv[];
   aoSelecionar?: (p: ProdutoSlidePdv) => void;
   rodape?: string;
+  /** Modo janela inteira: usado na tela protegida/slide de espera, mas não na fila de compra. */
+  fullscreen?: boolean;
 }) {
   const itens = useMemo(() => promocoesAtivas(produtos, 6), [produtos]);
   const [indice, setIndice] = useState(0);
@@ -50,34 +53,34 @@ export function PromocoesSlide({
       aria-roledescription="carrossel"
       onMouseEnter={() => setPausado(true)}
       onMouseLeave={() => setPausado(false)}
-      className="relative mb-2 overflow-hidden rounded-xl text-white shadow-sm"
+      className={fullscreen ? "relative z-10 flex h-full w-full flex-1 flex-col items-center justify-center overflow-hidden text-white" : "relative mb-2 overflow-hidden rounded-xl text-white shadow-sm"}
       style={{ background: "linear-gradient(135deg, var(--pdv-cor, #294B38) 0%, color-mix(in srgb, var(--pdv-cor, #294B38) 70%, #000 30%) 100%)" }}
     >
-      <div className="flex min-h-[128px] items-stretch">
+      <div className={fullscreen ? "flex h-full min-h-0 w-full flex-1 rotate-0 items-stretch p-4 lg:p-8" : "flex min-h-[128px] items-stretch"}>
         <button
           type="button"
           onClick={() => aoSelecionar?.(atual)}
           className="flex min-w-0 flex-1 items-center gap-4 p-4 text-left outline-none focus:ring-2 focus:ring-white/70"
           aria-label={`Oferta: ${atual.nome}, de ${moeda(precoOriginal)} por ${moeda(precoPromo)} (${percent}% off)`}
         >
-          <div className="min-w-0 flex-1">
-            <p className="text-[10.5px] font-extrabold uppercase tracking-[0.18em] text-white/70">Oferta da casa</p>
-            <p className="mt-0.5 truncate text-[17px] font-extrabold leading-tight">{atual.nome}</p>
-            <p className="mt-1 text-[10.5px] text-white/70"><span className="line-through">{moeda(precoOriginal)}</span> → <span className="font-bold">por {moeda(precoPromo)}</span>{percent > 0 && <span className="ml-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-amber-950">-{percent}%</span>}</p>
-            <p className="mt-1 text-[10px] text-white/60">{rodape}</p>
+          <div className={fullscreen ? "min-w-0 flex-1 space-y-4 sm:space-y-6" : "min-w-0 flex-1"}>
+            <p className={fullscreen ? "text-xs font-extrabold uppercase tracking-[0.28em] text-white/70" : "text-[10.5px] font-extrabold uppercase tracking-[0.18em] text-white/70"}>Oferta da casa</p>
+            <p className={fullscreen ? "text-4xl font-black leading-tight text-white sm:text-5xl lg:text-6xl" : "mt-0.5 truncate text-[17px] font-extrabold leading-tight"}>{atual.nome}</p>
+            <p className={fullscreen ? "text-2xl font-extrabold text-white sm:text-4xl" : "mt-1 text-[10.5px] text-white/70"}><span className="line-through opacity-50">{moeda(precoOriginal)}</span> → <span className="font-black">{moeda(precoPromo)}</span>{percent > 0 && <span className="ml-2 rounded bg-amber-400 px-2 py-1 text-sm font-black text-amber-950 align-middle">-{percent}%</span>}</p>
+            <p className={fullscreen ? "max-w-xl text-base text-white/75 sm:text-lg" : "mt-1 text-[10px] text-white/60"}>{rodape}</p>
           </div>
-          <div className="relative hidden h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-white/10 sm:block">
+          <div className={fullscreen ? "relative min-h-48 min-w-40 hidden h-2/3 w-1/3 shrink-0 overflow-hidden rounded-2xl bg-white/10 sm:flex sm:flex-none" : "relative hidden h-24 w-24 shrink-0 overflow-hidden rounded-lg bg-white/10 sm:block"}>
             {atual.imagemVersao ? (
               <Image
                 src={`/api/mobile/produtos/${atual.id}/foto?v=${encodeURIComponent(atual.imagemVersao)}`}
                 alt=""
                 fill
-                sizes="96px"
+                sizes={fullscreen ? "(max-width: 640px) 100vw, 33vw" : "96px"}
                 className="object-cover"
                 unoptimized
               />
             ) : (
-              <span className="flex h-full w-full items-center justify-center text-3xl font-black text-white/50">{atual.nome.slice(0, 2).toUpperCase()}</span>
+              <span className={fullscreen ? "flex h-full w-full items-center justify-center text-8xl font-black text-white/50" : "flex h-full w-full items-center justify-center text-3xl font-black text-white/50"}>{atual.nome.slice(0, 2).toUpperCase()}</span>
             )}
           </div>
         </button>
