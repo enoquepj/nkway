@@ -15,8 +15,11 @@ import {
 
 type Aba = "entrar" | "criar";
 type TourModuloId = "pdv" | "fiscal" | "app" | "financeiro";
+type SetorAtendimentoId = "vendas" | "suporte" | "fiscal";
 
 const DEMO = { email: "demo@nkway.com.br", senha: "nkway123" };
+const WHATSAPP_NUMERO = "5571993873167";
+const WHATSAPP_EXIBICAO = "(71) 99387-3167";
 
 const SOLUCOES_GRADE = [
   {
@@ -173,6 +176,93 @@ const RECURSOS_APP = [
   "Acesso direto às telas completas do NKWAY web dentro da mesma sessão",
 ];
 
+const ATENDIMENTO_SETORES: Record<
+  SetorAtendimentoId,
+  {
+    rotulo: string;
+    tag: string;
+    descricao: string;
+    topicos: { id: string; pergunta: string; resposta: string; sugerirCadastro?: boolean }[];
+  }
+> = {
+  vendas: {
+    rotulo: "Vendas e Planos",
+    tag: "VENDAS",
+    descricao: "Teste grátis de 14 dias, escolha de plano, multiempresa e App Android.",
+    topicos: [
+      {
+        id: "trial",
+        pergunta: "Como funciona o teste grátis de 14 dias?",
+        resposta:
+          "Ao clicar em Criar empresa, sua loja inicia automaticamente com 14 dias livres no plano ME / Simples (emissão fiscal, XML, financeiro e relatórios) sem precisar cadastrar cartão.",
+        sugerirCadastro: true,
+      },
+      {
+        id: "planos",
+        pergunta: "Qual plano escolher entre MEI, ME/Simples, Loja+ e App?",
+        resposta:
+          "O MEI Start é gratuito até 300 produtos. Para NFC-e/NF-e e XML, indicamos o ME / Simples (R$ 49,90/mês). Para várias lojas e DF-e automático, escolha o Loja+ (R$ 99,90/mês). Para vender no celular Android, use o plano NKWAY Vendas (R$ 59,90/mês).",
+      },
+      {
+        id: "implantacao",
+        pergunta: "Quero ajuda para migrar minha loja ou tirar dúvidas comerciais",
+        resposta:
+          "Nossa equipe comercial atende pelo WhatsApp (71) 99387-3167 e ajuda a escolher o plano e importar seus produtos via planilha ou XML de compra.",
+      },
+    ],
+  },
+  suporte: {
+    rotulo: "Suporte Técnico",
+    tag: "SUPORTE",
+    descricao: "Acesso ao sistema, PDV, estoque, XML de fornecedor e App Android.",
+    topicos: [
+      {
+        id: "app",
+        pergunta: "Como conectar o App Android (nkway-App) à minha empresa?",
+        resposta:
+          "Basta usar o mesmo e-mail e senha cadastrados aqui no portal web. O catálogo sincroniza automaticamente via HTTPS e o app continua vendendo mesmo se a internet oscilar.",
+      },
+      {
+        id: "xml",
+        pergunta: "Como dar entrada no estoque usando XML da nota de compra?",
+        resposta:
+          "Dentro do sistema, acesse Entradas e importe o arquivo XML ou digite a chave de 44 dígitos. Os itens atualizam saldo, custo médio ponderado e lançam o contas a pagar.",
+      },
+      {
+        id: "chamado",
+        pergunta: "Estou com erro de acesso ou dúvida operacional na loja",
+        resposta:
+          "Informe o nome da sua empresa e descreva o que aconteceu abaixo para enviar o resumo direto ao suporte técnico no WhatsApp (71) 99387-3167.",
+      },
+    ],
+  },
+  fiscal: {
+    rotulo: "Fiscal & Reforma 2027",
+    tag: "FISCAL",
+    descricao: "Certificado A1, NFC-e/NF-e, MDF-e e adequação para IBS/CBS 2027.",
+    topicos: [
+      {
+        id: "reforma2027",
+        pergunta: "O NKWAY já atende à Reforma Tributária de 2027?",
+        resposta:
+          "Sim. O cadastro tributário já traz campos de IBS e CBS e perfis fiscais reutilizáveis por NCM, CEST e CFOP, preparando a empresa da fase de testes (2026) até a entrada efetiva em 2027 e transição 2029–2033.",
+      },
+      {
+        id: "certificado",
+        pergunta: "O que preciso para emitir NFC-e e NF-e com validade jurídica?",
+        resposta:
+          "Você precisa de CNPJ ativo, inscrição estadual regular na SEFAZ do seu estado, CSC (para NFC-e) e certificado digital modelo A1 (.pfx) configurado na empresa.",
+      },
+      {
+        id: "rejeicao",
+        pergunta: "Preciso de apoio com NCM, CFOP ou contingência SEFAZ",
+        resposta:
+          "Selecione este tópico e envie os detalhes abaixo para falar direto com o atendimento fiscal pelo WhatsApp (71) 99387-3167.",
+      },
+    ],
+  },
+};
+
 const SEGMENTOS = [
   {
     titulo: "Mercados e Mercearias",
@@ -194,10 +284,32 @@ const SEGMENTOS = [
   },
 ];
 
+function IconeWhatsApp({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5Z" />
+      <path d="M9.5 8.8c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.7 1.6c.1.2.1.5-.1.7l-.5.6c.5.9 1.2 1.6 2.1 2.1l.6-.5c.2-.2.5-.2.7-.1l1.6.7c.3.1.4.3.4.5v.5c0 .3 0 .5-.4.7-.6.3-1.8.4-3.3-.3-1.5-.7-2.8-2-3.5-3.5-.7-1.5-.6-2.7-.3-3.3Z" />
+    </svg>
+  );
+}
+
 export function LoginView({ temDemo }: { temDemo: boolean }) {
   const router = useRouter();
   const [aba, setAba] = useState<Aba>("entrar");
   const [moduloAtivo, setModuloAtivo] = useState<TourModuloId>("pdv");
+  const [setorAtivo, setSetorAtivo] = useState<SetorAtendimentoId>("vendas");
+  const [topicoIdx, setTopicoIdx] = useState(0);
+  const [contatoNome, setContatoNome] = useState("");
+  const [contatoMensagem, setContatoMensagem] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -260,6 +372,19 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
   const planoTeste = PLANOS_CFG[1] ?? PLANOS_CFG[0];
   const todosPlanos = [...PLANOS_CFG, planoApp];
 
+  const setorAtual = ATENDIMENTO_SETORES[setorAtivo];
+  const topicoAtual = setorAtual.topicos[topicoIdx] ?? setorAtual.topicos[0];
+  const resumoWhatsApp = [
+    "Olá, equipe NKWAY!",
+    `Setor: ${setorAtual.rotulo} [${setorAtual.tag}]`,
+    `Assunto: ${topicoAtual.pergunta}`,
+    contatoNome.trim() ? `Nome / Empresa: ${contatoNome.trim()}` : null,
+    contatoMensagem.trim() ? `Detalhes: ${contatoMensagem.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const whatsappHref = `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(resumoWhatsApp)}`;
+
   return (
     <div className="min-h-screen bg-[#f4f6f8] text-ink-800">
       {/* 1. Barra Superior Institucional (3 zonas limpas, single-line) */}
@@ -308,14 +433,10 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
               Planos
             </a>
             <a
-              href="#acesso-portal"
-              onClick={(e) => {
-                e.preventDefault();
-                focarAcesso("criar");
-              }}
+              href="#atendimento"
               className="hover:text-ink-900 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Teste 14 dias
+              WhatsApp
             </a>
           </nav>
 
@@ -375,10 +496,11 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
                 <Icon name="seta" className="size-4" />
               </button>
               <a
-                href="#planos"
+                href="#atendimento"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/20 bg-white/5 px-5 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-white/10 whitespace-nowrap shrink-0"
               >
-                <span>Ver planos e valores</span>
+                <IconeWhatsApp className="size-4 text-[#66CB66]" />
+                <span>Falar no WhatsApp</span>
               </a>
             </div>
 
@@ -791,7 +913,10 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
 
               <ol className="divide-y divide-ink-100">
                 {CRONOGRAMA_REFORMA.map((etapa) => (
-                  <li key={etapa.fase} className="grid grid-cols-1 gap-2 py-4 first:pt-1 last:pb-1 sm:grid-cols-12 sm:gap-4">
+                  <li
+                    key={etapa.fase}
+                    className="grid grid-cols-1 gap-2 py-4 first:pt-1 last:pb-1 sm:grid-cols-12 sm:gap-4"
+                  >
                     <div className="tabular font-mono text-[13px] font-bold text-[#1C2430] sm:col-span-3">
                       {etapa.fase}
                     </div>
@@ -826,7 +951,11 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
             <ul className="space-y-2.5 text-[13.5px] text-slate-200">
               {RECURSOS_APP.map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
-                  <Icon name="check" className="mt-0.5 size-4 shrink-0 text-[#66CB66]" strokeWidth={2.4} />
+                  <Icon
+                    name="check"
+                    className="mt-0.5 size-4 shrink-0 text-[#66CB66]"
+                    strokeWidth={2.4}
+                  />
                   <span>{item}</span>
                 </li>
               ))}
@@ -1121,7 +1250,158 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
         </div>
       </section>
 
-      {/* 8. Segmentos e Conversão Final */}
+      {/* 8. Central de Atendimento & Triagem WhatsApp (Vendas, Suporte e Fiscal) */}
+      <section id="atendimento" className="border-t border-ink-100 bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+            <div className="space-y-4 lg:col-span-5">
+              <p className="text-[13px] font-semibold text-way-700">
+                Central de contato · WhatsApp {WHATSAPP_EXIBICAO}
+              </p>
+              <h2 className="text-[clamp(1.6rem,2.6vw,2.2rem)] font-bold tracking-[-0.02em] text-ink-900 [text-wrap:balance]">
+                Atendimento automático imediato e envio direto para o WhatsApp
+              </h2>
+              <p className="text-[14.5px] leading-relaxed text-ink-500">
+                Escolha abaixo se precisa de <b>Vendas</b>, <b>Suporte</b> ou <b>Fiscal 2027</b>. O
+                assistente de triagem responde às principais dúvidas na hora e, se preferir falar
+                conosco, já envia o resumo organizado para o nosso WhatsApp.
+              </p>
+
+              <div className="space-y-2 border-t border-ink-100 pt-4 text-[13px] text-ink-600">
+                <p className="font-semibold text-ink-900">Como funciona em 3 passos:</p>
+                <p>01. Selecione o setor e a dúvida mais próxima.</p>
+                <p>02. Leia a resposta imediata sem precisar esperar fila.</p>
+                <p>03. Clique para continuar no WhatsApp já com seu assunto identificado.</p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-ink-100 bg-[#f8fafc] p-6 lg:col-span-7">
+              <div
+                role="tablist"
+                aria-label="Setores da central de atendimento"
+                className="grid grid-cols-1 gap-2 rounded-xl bg-white p-1.5 border border-ink-100 sm:grid-cols-3"
+              >
+                {(["vendas", "suporte", "fiscal"] as SetorAtendimentoId[]).map((setorId) => {
+                  const s = ATENDIMENTO_SETORES[setorId];
+                  const ativo = setorAtivo === setorId;
+                  return (
+                    <button
+                      key={setorId}
+                      type="button"
+                      role="tab"
+                      aria-selected={ativo}
+                      onClick={() => {
+                        setSetorAtivo(setorId);
+                        setTopicoIdx(0);
+                      }}
+                      className={cn(
+                        "min-h-[40px] rounded-lg px-3 py-2 text-[12.5px] font-semibold transition whitespace-nowrap cursor-pointer",
+                        ativo
+                          ? "bg-[#1C2430] text-white"
+                          : "text-ink-600 hover:bg-ink-50 hover:text-ink-900",
+                      )}
+                    >
+                      {s.rotulo}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="mt-4 text-[12.5px] text-ink-500">{setorAtual.descricao}</p>
+
+              {/* Perguntas rápidas do atendente de triagem */}
+              <div className="mt-3 space-y-2">
+                {setorAtual.topicos.map((topico, idx) => {
+                  const selecionado = topicoIdx === idx;
+                  return (
+                    <button
+                      key={topico.id}
+                      type="button"
+                      onClick={() => setTopicoIdx(idx)}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-[13px] font-medium transition cursor-pointer",
+                        selecionado
+                          ? "border-[#1C2430] bg-white text-ink-900"
+                          : "border-ink-100 bg-white/70 text-ink-600 hover:border-ink-300",
+                      )}
+                    >
+                      <span>{topico.pergunta}</span>
+                      <Icon
+                        name="seta"
+                        className={cn(
+                          "size-4 shrink-0 transition-transform",
+                          selecionado ? "text-way-700" : "text-ink-300",
+                        )}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Resposta automática instantânea do primeiro contato */}
+              <div className="mt-4 rounded-xl border border-ink-100 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="font-bold text-way-700">
+                    Resposta automática · {setorAtual.rotulo}
+                  </span>
+                  <span className="font-mono text-ink-400">#{setorAtual.tag}</span>
+                </div>
+                <p className="text-[13.5px] leading-relaxed text-ink-700">{topicoAtual.resposta}</p>
+                {topicoAtual.sugerirCadastro && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => focarAcesso("criar")}
+                      className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-way-700 hover:underline cursor-pointer"
+                    >
+                      <span>Criar minha empresa agora com 14 dias grátis</span>
+                      <Icon name="seta" className="size-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Dados opcionais + envio pronto para WhatsApp Business */}
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Campo rotulo="Seu nome ou empresa (opcional)">
+                  <Input
+                    valor={contatoNome}
+                    aoMudar={setContatoNome}
+                    placeholder="Ex.: Mercado Central"
+                    className="min-h-[40px] bg-white"
+                  />
+                </Campo>
+                <Campo rotulo="Mensagem adicional (opcional)">
+                  <Input
+                    valor={contatoMensagem}
+                    aoMudar={setContatoMensagem}
+                    placeholder="Ex.: Quero usar o App Android no caixa"
+                    className="min-h-[40px] bg-white"
+                  />
+                </Campo>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-4">
+                <span className="tabular text-[12px] text-ink-500">
+                  WhatsApp único (Vendas e Suporte):{" "}
+                  <b className="text-ink-800">{WHATSAPP_EXIBICAO}</b>
+                </span>
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#66CB66] px-5 py-2.5 text-[13px] font-bold text-[#1C2430] transition-colors hover:bg-[#57ba57] whitespace-nowrap shrink-0"
+                >
+                  <IconeWhatsApp className="size-4" />
+                  <span>Continuar no WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 9. Segmentos e Conversão Final */}
       <section id="segmentos" className="bg-[#1C2430] text-white">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/15 pb-8">
@@ -1157,14 +1437,14 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
         </div>
       </section>
 
-      {/* 9. Rodapé Silencioso */}
+      {/* 10. Rodapé Silencioso */}
       <footer className="border-t border-ink-100 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-[12px] text-ink-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex items-center gap-2 font-semibold text-ink-800">
             <span>NKWAY ERP &amp; PDV</span>
             <span aria-hidden="true">·</span>
             <span className="font-normal text-ink-400">
-              Web Next.js + App Android (nkway-App) · PostgreSQL multiempresa
+              Web Next.js + App Android (nkway-App) · WhatsApp {WHATSAPP_EXIBICAO}
             </span>
           </div>
           <p className="leading-relaxed text-ink-400">
@@ -1173,6 +1453,16 @@ export function LoginView({ temDemo }: { temDemo: boolean }) {
           </p>
         </div>
       </footer>
+
+      {/* Atalho discreto de WhatsApp para levar direto à triagem */}
+      <a
+        href="#atendimento"
+        aria-label="Abrir central de atendimento WhatsApp"
+        className="fixed bottom-4 right-4 z-20 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#2B3A54]/20 bg-[#1C2430] px-4 py-2 text-[12.5px] font-semibold text-white shadow-lg transition-colors hover:bg-[#2B3A54] whitespace-nowrap"
+      >
+        <IconeWhatsApp className="size-4 text-[#66CB66]" />
+        <span>WhatsApp</span>
+      </a>
     </div>
   );
 }
