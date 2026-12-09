@@ -375,12 +375,13 @@ export function aplicarAdicaoItemPdv(
   linhasAtuais: readonly LinhaItemPdv[],
   produto: ProdutoAdicaoPdv,
   qtdExplicita?: number,
+  permitirSemEstoque = false,
 ): ResultadoAdicaoItemPdv {
   const estoqueDisponivel = normalizarQtdPdv(Number(produto.estoque ?? 0));
   const ehPesavelSemQtd = (qtdExplicita === undefined || qtdExplicita === 0) && Boolean(produto.pesavel);
 
   if (ehPesavelSemQtd) {
-    if (estoqueDisponivel <= 0) {
+    if (!permitirSemEstoque && estoqueDisponivel <= 0) {
       return {
         ok: false,
         erro: `Estoque zerado para "${produto.nome}" (saldo ${formatarQtdPdv(Math.max(0, estoqueDisponivel))} ${produto.unidade}).`,
@@ -442,10 +443,10 @@ export function aplicarAdicaoItemPdv(
   const qtdAnterior = idx >= 0 ? normalizarQtdPdv(linhasAtuais[idx].qtd) : 0;
   const novaQtdTotal = normalizarQtdPdv(qtdAnterior + qtdSomar);
 
-  if (estoqueDisponivel <= 0 || novaQtdTotal > estoqueDisponivel) {
+  if (!permitirSemEstoque && (estoqueDisponivel <= 0 || novaQtdTotal > estoqueDisponivel)) {
     return {
       ok: false,
-      erro: `Estoque insuficiente de "${produto.nome}": solicitado ${formatarQtdPdv(novaQtdTotal)} ${produto.unidade}, disponível ${formatarQtdPdv(Math.max(0, estoqueDisponivel))} ${produto.unidade}.`,
+      erro: `Estoque insuficiente de "${produto.nome}": solicitado ${formatarQtdPdv(novaQtdTotal)} ${produto.unidade}, disponível ${formatarQtdPdv(estoqueDisponivel)} ${produto.unidade}${estoqueDisponivel === 0 ? " (estoque zerado)" : ""}.`,
     };
   }
 

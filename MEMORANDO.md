@@ -1,3 +1,12 @@
+## Estoque e Cardápio do app (entrega local, 2026-12-08)
+
+Bases conferidas: ERP GitHub/produção `11ec47a`, app `dbaaf14`. Pagamento dividido está publicado no código e foi testado pela usuária. Este pacote não altera a cobrança.
+
+- Configurações → PDV e impressão: `permitirVendaSemEstoque` inicia desligado. Quando marcado, permite venda com saldo zerado ou insuficiente, inclusive saldo negativo. O núcleo usado pelo PDV web e pelo app confere a soma por produto e grava venda, estoque e kardex na mesma transação.
+- Produtos: campo de imagem e opção Cardápio. O browser reduz a foto para JPEG de até 512 px; o servidor valida e entrega por rota autenticada da própria empresa. A migração oficial aditiva cria `nk_produto_apresentacao`, sem recriar `nk_produto` nem alterar registros existentes.
+- Sync: saldo, Cardápio e versão da foto; sem bytes de imagem. Itens desativados saem do delta e `cardapioIds` reflete a seleção ativa completa. No app, toque no item da Home abre o PDV com uma unidade, sem finalizar automaticamente.
+- Aplicar no ERP e validar a migração em prévia com banco local existente antes do app. Sem deploy nem APK nesta entrega local.
+
 ## Pagamento dividido no app e no ERP (pacote local, 2026-12-08)
 
 Bases de referência: ERP `3f75bdb`; app `205f001`. O ERP já recebia a lista de formas em `POST /api/mobile/vendas`. A entrega local elimina a tolerância de um centavo, mantém as parcelas líquidas no caixa e preserva o troco no reenvio com o mesmo `idFila` usando `recebido` no JSON já existente. O limite da gaveta continua valendo para novas vendas. Sem migração ou segredo novo.

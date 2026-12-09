@@ -48,6 +48,7 @@ export type PdvImpressaoConfig = {
   tamanhoFonte: TamanhoFontePdv;
   /** 11 — "Pix copia e cola" estático da empresa (BR Code EMV do banco), mostrado na cobrança por Pix. Vazio = sem código. */
   pixEstatico: string;
+  permitirVendaSemEstoque: boolean;
 };
 
 export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
@@ -70,6 +71,7 @@ export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
   impressaoAutomatica: false,
   tamanhoFonte: "normal",
   pixEstatico: "",
+  permitirVendaSemEstoque: false,
 };
 
 export const ROTULO_VIA_PDV: Record<number, string> = {
@@ -143,6 +145,7 @@ export function sanitizarConfigPdvImpressao(bruto: unknown): PdvImpressaoConfig 
     impressaoAutomatica: bool(f.impressaoAutomatica, false),
     tamanhoFonte: fonte === "grande" ? "grande" : "normal",
     pixEstatico: pixEstatico(f.pixEstatico),
+    permitirVendaSemEstoque: f.permitirVendaSemEstoque === true,
   };
 }
 

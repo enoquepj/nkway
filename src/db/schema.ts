@@ -106,6 +106,14 @@ export const produtos = pgTable(
   ],
 );
 
+/** Mídia de catálogo fica separada do produto para não carregar fotos em consultas de estoque. */
+export const produtoApresentacoes = pgTable("nk_produto_apresentacao", {
+  produtoId: uuid("produto_id").primaryKey().references(() => produtos.id, { onDelete: "cascade" }),
+  cardapio: boolean("cardapio").notNull().default(false),
+  imagemJpeg: text("imagem_jpeg"),
+  imagemVersao: text("imagem_versao"),
+});
+
 /** Último catálogo oficial íntegro por empresa. Atualizar esta cópia nunca altera mercadorias. */
 export const catalogosNcm = pgTable("nk_catalogo_ncm", {
   empresaId: uuid("empresa_id").primaryKey().references(() => empresas.id, { onDelete: "cascade" }),

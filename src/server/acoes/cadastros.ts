@@ -1,9 +1,10 @@
 "use server";
 
 import { and, asc, eq, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { clientes, fornecedores, movimentos, produtos, vendaItens, vendas } from "@/db/schema";
+import { clientes, fornecedores, movimentos, produtoApresentacoes, produtos, vendaItens, vendas } from "@/db/schema";
 import { round2, validarGtin } from "@/lib/dominio";
 import { comoErro, exigirPermissao, tenant, texto, corpo } from "@/server/tenant";
 import { planoById } from "@/lib/dominio";
@@ -14,6 +15,7 @@ import { temPermissao } from "@/lib/permissoes";
 import { parametrosFiscais, produtoTributacoes } from "@/db/schema";
 import { hashPerfilFiscal, lerParametrosSalvos, resolverCrtFiscal } from "@/server/tributacaoCore";
 import { registrarAuditoria } from "@/server/auditoria";
+import { lerFotoProduto } from "@/server/fotoProduto";
 
 const uuidValido = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
@@ -39,6 +41,8 @@ export type ProdutoInput = {
   estoqueMin: number;
   pesavel: boolean;
   ativo: boolean;
+  cardapio?: boolean;
+  imagemProduto?: string | null;
   ncm: string;
   cest?: string;
   cestOrigem?: string;
@@ -90,6 +94,7 @@ export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
     if (input.preco < 0 || input.custo < 0) return { ok: false, erro: "Custo e preço não podem ser negativos." };
     if (!validarGtin(texto(input.gtin).trim())) return { ok: false, erro: "GTIN inválido: o dígito verificador não confere." };
     if ([input.preco, input.custo, input.estoque, input.estoqueMin, input.icmsAliq].some((n) => typeof n !== "number" || !Number.isFinite(n))) return { ok: false, erro: "Informe valores numéricos válidos para preço, custo, estoque e ICMS." };
+    if (input.imagemProduto != null && !lerFotoProduto(input.imagemProduto)) return { ok: false, erro: "Imagem inválida. Anexe novamente uma foto JPEG, PNG ou WebP pelo campo do cadastro." };
     const resultado: Resultado = await db.transaction(async (tx) => {
       const [atual] = input.id ? await tx.select().from(produtos).where(and(eq(produtos.id, input.id), eq(produtos.empresaId, empresaId))).for("update") : [];
       if (input.id && !atual) return { ok: false as const, erro: "Produto não encontrado nesta empresa." };
@@ -226,6 +231,14 @@ export async function salvarProduto(input: ProdutoInput): Promise<Resultado> {
         : !atual || atual.ncm !== ncm ? "Produto salvo. O NCM foi registrado na auditoria como escolha do usuário, sem certificação fiscal."
         : !atual || atual.cest !== cest ? "Produto salvo. O CEST foi registrado na auditoria como escolha do usuário (referência local), sem certificação fiscal."
         : perfilAplicadoNome ? `Produto salvo. O perfil fiscal "${perfilAplicadoNome}" foi aplicado explicitamente; NCM/CEST preservados salvo escolha explícita.` : undefined;
+      if (input.cardapio !== undefined || input.imagemProduto !== undefined) {
+        const apresentacao = {
+          ...(input.cardapio !== undefined ? { cardapio: input.cardapio === true } : {}),
+          ...(input.imagemProduto !== undefined ? { imagemJpeg: input.imagemProduto, imagemVersao: input.imagemProduto ? randomUUID() : null } : {}),
+        };
+        await tx.insert(produtoApresentacoes).values({ produtoId: id, ...apresentacao })
+          .onConflictDoUpdate({ target: produtoApresentacoes.produtoId, set: apresentacao });
+      }
       return { ok: true as const, id, ...(aviso ? { aviso } : {}) };
     });
     // Uma falha de revalidação de tela não pode ser apresentada como rollback de uma transação já confirmada.
@@ -243,8 +256,8 @@ export async function alternarProduto(id: string): Promise<Resultado> {
     const { empresaId } = await exigirPermissao("cadastros.produtos");
     const [p] = await db.select({ ativo: produtos.ativo }).from(produtos).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId))).limit(1);
     if (!p) return { ok: false, erro: "Produto não encontrado." };
-    await db.update(produtos).set({ ativo: !p.ativo }).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId)));
-    revalidatePath("/produtos");
+    await db.update(produtos).set({ ativo: !p.ativo, atualizadoEm: new Date() }).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId)));
+    revalidar();
     return { ok: true };
   } catch (e) {
     return comoErro(e);
@@ -327,8 +340,8 @@ export async function excluirProduto(id: string): Promise<Resultado> {
       .from(vendaItens)
       .where(eq(vendaItens.produtoId, id));
     if (Number(uso?.n ?? 0) > 0) {
-      await db.update(produtos).set({ ativo: false }).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId)));
-      revalidatePath("/produtos");
+      await db.update(produtos).set({ ativo: false, atualizadoEm: new Date() }).where(and(eq(produtos.id, id), eq(produtos.empresaId, empresaId)));
+      revalidar();
       return { ok: true, aviso: "Produto tem histórico de vendas: foi desativado em vez de apagado." };
     }
     await db.delete(movimentos).where(and(eq(movimentos.produtoId, id), eq(movimentos.empresaId, empresaId)));

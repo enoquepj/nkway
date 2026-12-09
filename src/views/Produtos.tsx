@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ConsultaNcm } from "@/components/ConsultaNcm";
 import { ConsultaCest, type OrigemCest } from "@/components/ConsultaCest";
+import { FotoProdutoCampo } from "@/components/FotoProdutoCampo";
 import { PerfilFiscalProduto } from "@/components/PerfilFiscalProduto";
 import type { ComplementoProdutoDto, PerfilFiscalResumoDto } from "@/server/dados";
 import { PARAMETROS_TRIBUTARIOS_VAZIOS } from "@/lib/tributacao";
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui";
 import { Tabela, type Coluna } from "@/components/Tabela";
 import { alternarItem, casaTexto } from "@/lib/filtros";
+import { caminhoFotoProduto } from "@/lib/fotoProduto";
 import { ROTULO_SITUACAO, UNIDADES_LISTA, moeda, num, round2, soDigitos, validarGtin } from "@/lib/dominio";
 import {
   alternarProduto,
@@ -51,6 +53,7 @@ const VAZIO: ProdutoInput = {
   estoqueMin: 0,
   pesavel: false,
   ativo: true,
+  cardapio: false,
   ncm: "00000000",
   cest: "",
   cfop: "5102",
@@ -187,11 +190,12 @@ export function ProdutosView({
     ...excecoes.map((e) => ({ r: ROTULO_EXCECAO[e] ?? e, limpar: () => setExcecoes(excecoes.filter((x) => x !== e)) })),
   ];
 
-  const [editando, setEditando] = useState<(ProdutoInput & { id?: string }) | null>(null);
+  const [editando, setEditando] = useState<(ProdutoInput & { imagemVersao?: string | null }) | null>(null);
   const [perfilSel, setPerfilSel] = useState("");
   const [sobrescreverNcmCest, setSobrescreverNcmCest] = useState(false);
   const [formErro, setFormErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [fotoProcessando, setFotoProcessando] = useState(false);
   const [manutencao, setManutencao] = useState(false);
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [modoManutencao, setModoManutencao] = useState("percentual");
@@ -213,6 +217,7 @@ export function ProdutosView({
           <p className="flex items-center gap-1.5 truncate text-[12.5px] font-semibold text-ink-900">
             {p.nome}
             {p.pesavel && <Badge tom="roxo">pesável</Badge>}
+            {p.cardapio && <Badge tom="info">Cardápio</Badge>}
             {!p.ativo && <Badge tom="neutro">inativo</Badge>}
           </p>
           <p className="font-mono text-[10px] text-ink-400">
@@ -255,6 +260,8 @@ export function ProdutosView({
                   gtin: "SEM GTIN",
                   estoque: 0,
                   ativo: true,
+                  cardapio: false,
+                  imagemVersao: null,
                 });
               }}
               className="inline-flex items-center gap-1 rounded-md border border-way-200 bg-way-50 px-2.5 py-1 text-[11px] font-semibold text-way-800 hover:bg-way-100"
@@ -343,6 +350,8 @@ export function ProdutosView({
                 gtin: "SEM GTIN",
                 estoque: 0,
                 ativo: true,
+                cardapio: false,
+                imagemVersao: null,
               });
             }}
             className="rounded-md p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
@@ -519,7 +528,7 @@ export function ProdutosView({
               Cancelar
             </Button>
             <Button
-              disabled={ocupado}
+              disabled={ocupado || fotoProcessando}
               onClick={async () => {
                 if (!editando) return;
                 setOcupado(true);
@@ -542,6 +551,20 @@ export function ProdutosView({
               <Campo rotulo="Nome" obrigatorio className="sm:col-span-2">
                 <Input valor={editando.nome} aoMudar={(v) => setEditando({ ...editando, nome: v })} placeholder="ARROZ TIPO 1 5KG" />
               </Campo>
+              <div className="space-y-3 rounded-lg bg-ink-50 p-3 sm:col-span-2">
+                <FotoProdutoCampo
+                  key={editando.id ?? "novo"}
+                  src={editando.imagemProduto === null ? null : editando.imagemProduto ? `data:image/jpeg;base64,${editando.imagemProduto}` : editando.id && editando.imagemVersao ? caminhoFotoProduto(editando.id, editando.imagemVersao) : null}
+                  ocupado={ocupado || fotoProcessando}
+                  aoProcessar={setFotoProcessando}
+                  aoMudar={(imagemProduto) => setEditando((p) => p ? { ...p, imagemProduto } : p)}
+                  aoErro={setFormErro}
+                />
+                <label className="flex items-start gap-2 text-[12px]">
+                  <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-way-600" checked={editando.cardapio === true} onChange={(e) => setEditando({ ...editando, cardapio: e.target.checked })} />
+                  <span><strong>Cardápio</strong><br /><span className="text-ink-500">Mostrar este produto ativo na tela inicial do app. Ao tocar, abre uma nova venda com ele.</span></span>
+                </label>
+              </div>
               <Campo
                 rotulo="Código interno (chave)"
                 dica={editando.id ? "Chave numérica única — não pode ser alterado" : "Gerado automaticamente ao salvar (numérico e único)"}

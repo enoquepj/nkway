@@ -171,6 +171,42 @@ if (!servidorNoAr) {
       const outro = await post(tokAdm, { tipo: "sem_nota", itens: [{ produtoId: P.PB, qtd: 1, preco: 99 }], pagamentos: [{ forma: "dinheiro", valor: 99 }] });
       assert.equal(outro.status, 400); assert.match(outro.json.erro, /não pertence a esta empresa/i);
     });
+    await caso("estoque zerado: bloqueia por padrão e baixa saldo negativo somente com a opção do ERP", async () => {
+      await addProd(A, "ZERO", 10, 0);
+      const corpo = { tipo: "sem_nota", itens: [item("ZERO", 1, 10)], pagamentos: [{ forma: "pix", valor: 10 }] };
+      const negada = await post(tokAdm, corpo);
+      assert.equal(negada.status, 400);
+      assert.match(negada.json.erro, /estoque zerado/i);
+      assert.equal(await estoque(P.ZERO), 0);
+      await pool.query("insert into nk_pdv_config (empresa_id, dados) values ($1, $2::jsonb)", [A, JSON.stringify({ permitirVendaSemEstoque: true })]);
+      try {
+        const ok = await post(tokAdm, corpo);
+        assert.equal(ok.status, 200, JSON.stringify(ok.json));
+        const r = await fetch(`${BASE}/api/mobile/sync`, { headers: { authorization: `Bearer ${tokAdm}` } });
+        const sync = await r.json();
+        assert.equal(sync.config.permitirVendaSemEstoque, true);
+        assert.equal(sync.produtos.find((p) => p.id === P.ZERO).estoque, -1);
+        assert.equal(await estoque(P.ZERO), -1);
+      } finally {
+        await pool.query("delete from nk_pdv_config where empresa_id=$1", [A]);
+      }
+    });
+    await caso("cardápio: sync completo e delta enviam marcação/removidos da loja, sem imagem no payload", async () => {
+      const getSync = async (sufixo) => (await fetch(`${BASE}/api/mobile/sync${sufixo}`, { headers: { authorization: `Bearer ${tokAdm}` } })).json();
+      await addProd(A, "CARDAPIO", 12, 3);
+      await pool.query("insert into nk_produto_apresentacao (produto_id, cardapio) values ($1, true), ($2, true)", [P.CARDAPIO, P.PB]);
+      const antes = await getSync("?full=1");
+      assert.ok(antes.cardapioIds.includes(P.CARDAPIO));
+      assert.ok(!antes.cardapioIds.includes(P.PB));
+      const itemApp = antes.produtos.find((p) => p.id === P.CARDAPIO);
+      assert.equal(itemApp.cardapio, true);
+      assert.equal(itemApp.estoque, 3);
+      assert.equal(itemApp.imagemJpeg, undefined);
+      await pool.query("update nk_produto set ativo=false, atualizado_em=clock_timestamp() where id=$1", [P.CARDAPIO]);
+      const depois = await getSync(`?cursor=${encodeURIComponent(antes.cursor)}`);
+      assert.ok(depois.removidos.includes(P.CARDAPIO));
+      assert.ok(!depois.cardapioIds.includes(P.CARDAPIO));
+    });
     await caso("operador sem caixa aberto → venda sem nota recusada (Caixa fechado)", async () => {
       const r = await post(tokOp, { tipo: "sem_nota", itens: [item("P1", 1, 10)], pagamentos: [{ forma: "dinheiro", valor: 10 }] });
       assert.equal(r.status, 400); assert.match(r.json.erro, /caixa fechado/i);

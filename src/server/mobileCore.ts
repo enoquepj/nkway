@@ -10,9 +10,9 @@
  * delta por `atualizado_em`, clientes completos e config do PDV sanitizada). Escritas
  * (vendas/caixa) ficam para as etapas seguintes, reaproveitando os mesmos núcleos.
  */
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte } from "drizzle-orm";
 import { db } from "@/db";
-import { assinaturas, clientes, empresas, pdvConfigs, produtos, usuarios } from "@/db/schema";
+import { assinaturas, clientes, empresas, pdvConfigs, produtoApresentacoes, produtos, usuarios } from "@/db/schema";
 import { confereSenha, hashSenha, senhaPrecisaRegravar } from "@/lib/session";
 import { ENV_DEV_EMAILS, bloqueioVigente, lerBloqueio, temAcessoPlataforma } from "@/lib/plataforma";
 import { normalizarPerfil, permissoesDoPerfil, rotuloPerfil, type PermissaoAcao } from "@/lib/permissoes";
@@ -141,6 +141,8 @@ export type MobileProduto = {
   estoqueMin: number;
   pesavel: boolean;
   ativo: boolean;
+  cardapio: boolean;
+  imagemVersao: string | null;
   validade: string;
   localizacao: string;
   atualizadoEm: string;
@@ -160,6 +162,8 @@ export type MobileCliente = {
 
 export type SyncMobile = {
   produtos: MobileProduto[];
+  removidos: string[];
+  cardapioIds: string[];
   clientes: MobileCliente[];
   config: PdvImpressaoConfig;
   servidorEm: string;
@@ -184,24 +188,26 @@ async function configPdv(empresaId: string): Promise<PdvImpressaoConfig> {
 
 /**
  * Sync do catálogo por empresa.
- * - produtos: delta por `atualizado_em > cursor` (ou completo com `full`); só ativos.
+ * - produtos: delta inclusivo por `atualizado_em` ou completo; desativados do delta saem do cache.
+ * - cardápio: lista integral de IDs ativos marcados, inclusive em delta (cobre exclusão física).
  * - clientes: sempre completos (`nk_cliente` ainda não tem coluna de atualização — limitação
  *   declarada; uma coluna aditiva poderá entrar em etapa futura, sem tocar no legado).
  * - config: sanitizada, sem segredos.
  * O `cursor` devolvido é o maior `atualizado_em` visto (hora do banco), para o próximo delta.
  */
 export async function syncMobile(empresaId: string, opts: { cursor?: string | null; full?: boolean } = {}): Promise<SyncMobile> {
-  const full = opts.full === true;
   const cursorData = opts.cursor && !Number.isNaN(Date.parse(opts.cursor)) ? new Date(opts.cursor) : null;
-  const usarDelta = !full && cursorData !== null;
+  const usarDelta = opts.full !== true && cursorData !== null;
+  const full = !usarDelta;
 
   const linhasProdutos = await db
-    .select()
+    .select({ ...getTableColumns(produtos), cardapio: produtoApresentacoes.cardapio, imagemVersao: produtoApresentacoes.imagemVersao })
     .from(produtos)
-    .where(and(eq(produtos.empresaId, empresaId), eq(produtos.ativo, true), usarDelta ? gt(produtos.atualizadoEm, cursorData as Date) : undefined))
+    .leftJoin(produtoApresentacoes, eq(produtoApresentacoes.produtoId, produtos.id))
+    .where(and(eq(produtos.empresaId, empresaId), usarDelta && cursorData ? gte(produtos.atualizadoEm, cursorData) : eq(produtos.ativo, true)))
     .orderBy(asc(produtos.nome));
 
-  const produtosDto = linhasProdutos.map<MobileProduto>((p) => ({
+  const produtosDto = linhasProdutos.filter((p) => p.ativo).map<MobileProduto>((p) => ({
     id: p.id,
     nome: p.nome,
     sku: p.sku,
@@ -214,10 +220,17 @@ export async function syncMobile(empresaId: string, opts: { cursor?: string | nu
     estoqueMin: N(p.estoqueMin, 3),
     pesavel: p.pesavel,
     ativo: p.ativo,
+    cardapio: p.cardapio === true,
+    imagemVersao: p.imagemVersao,
     validade: isoDia(p.validade),
     localizacao: p.localizacao,
     atualizadoEm: p.atualizadoEm ? new Date(p.atualizadoEm).toISOString() : "",
   }));
+  const removidos = linhasProdutos.filter((p) => !p.ativo).map((p) => p.id);
+  const cardapioIds = full ? produtosDto.filter((p) => p.cardapio).map((p) => p.id)
+    : (await db.select({ id: produtos.id }).from(produtoApresentacoes)
+      .innerJoin(produtos, eq(produtos.id, produtoApresentacoes.produtoId))
+      .where(and(eq(produtos.empresaId, empresaId), eq(produtos.ativo, true), eq(produtoApresentacoes.cardapio, true)))).map(({ id }) => id);
 
   const linhasClientes = await db.select().from(clientes).where(eq(clientes.empresaId, empresaId)).orderBy(asc(clientes.nome));
   const clientesDto = linhasClientes.map<MobileCliente>((c) => ({
@@ -233,8 +246,11 @@ export async function syncMobile(empresaId: string, opts: { cursor?: string | nu
   }));
 
   const servidorEm = new Date().toISOString();
-  const maior = produtosDto.reduce((acc, p) => (p.atualizadoEm && p.atualizadoEm > acc ? p.atualizadoEm : acc), "");
+  const maior = linhasProdutos.reduce((acc, p) => {
+    const data = p.atualizadoEm?.toISOString() ?? "";
+    return data > acc ? data : acc;
+  }, "");
   const cursor = maior || (opts.cursor ?? servidorEm);
 
-  return { produtos: produtosDto, clientes: clientesDto, config: await configPdv(empresaId), servidorEm, cursor, full };
+  return { produtos: produtosDto, removidos, cardapioIds, clientes: clientesDto, config: await configPdv(empresaId), servidorEm, cursor, full };
 }

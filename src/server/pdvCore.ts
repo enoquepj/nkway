@@ -5,11 +5,12 @@
  * chamam este mesmo núcleo — uma única lógica de venda, estoque, kardex, financeiro,
  * caixa e fiscal. A autorização (exigirPermissao / token mobile) fica na camada de cima.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
-import { caixaSessoes, clientes, contas, movimentos, produtos, vendaItens, vendas } from "@/db/schema";
+import { caixaSessoes, clientes, contas, movimentos, pdvConfigs, produtos, vendaItens, vendas } from "@/db/schema";
 import { hojeISO, round2, somaDias, valorAPrazo } from "@/lib/dominio";
+import { erroEstoquePdv, qtdEstoquePdv, totalizarQuantidadesPdv } from "@/lib/estoquePdv";
 import { normalizarPagamentosLiquidosPdv, parcelasParaGravarPdv, trocoDaVendaGravadaPdv, validarCreditoVendaPdv } from "@/lib/pagamentoPdv";
 import type { SituacaoFiscalVenda } from "@/lib/situacaoFiscal";
 import { diagnosticoEmissorServidor, transmitirVendaParaEmissor } from "@/server/emissorFiscalCore";
@@ -110,7 +111,7 @@ export async function gravarOperacaoPdv(params: {
   const itens = (Array.isArray(params.itens) ? params.itens : [])
     .map((i) => ({
       produtoId: texto((i as { produtoId?: unknown })?.produtoId),
-      qtd: numero((i as { qtd?: unknown })?.qtd),
+      qtd: qtdEstoquePdv(numero((i as { qtd?: unknown })?.qtd)),
       preco: numero((i as { preco?: unknown })?.preco),
     }))
     .filter((i) => i.produtoId && i.qtd > 0);
@@ -121,6 +122,7 @@ export async function gravarOperacaoPdv(params: {
 
   const ehDav = params.modo === "dav";
   const baixaEstoque = !ehDav;
+  const quantidades = totalizarQuantidadesPdv(itens);
 
   let sessaoAberta: { id: string; numero: number; terminal: string } | null = null;
   if (!ehDav) {
@@ -226,12 +228,14 @@ export async function gravarOperacaoPdv(params: {
     }
   }
 
+  const [configEstoque] = baixaEstoque ? await db.select({ dados: pdvConfigs.dados }).from(pdvConfigs).where(eq(pdvConfigs.empresaId, params.empresaId)).limit(1) : [];
+  const permiteSemEstoque = configEstoque?.dados?.permitirVendaSemEstoque === true;
   if (baixaEstoque) {
-    for (const i of itens) {
-      const p = porId.get(i.produtoId)!;
-      if (Number(p.estoque) + 0.001 < i.qtd) {
-        return { ok: false, erro: `Estoque insuficiente de ${p.nome} (atual ${p.estoque} ${p.unidade}).` };
-      }
+    for (const [produtoId, qtd] of quantidades) {
+      const p = porId.get(produtoId)!;
+      if (!p.ativo) return { ok: false, erro: `Produto inativo: ${p.nome}.` };
+      const erro = erroEstoquePdv(p, qtd, permiteSemEstoque);
+      if (erro) return { ok: false, erro };
     }
   }
 
@@ -261,6 +265,18 @@ export async function gravarOperacaoPdv(params: {
         .for("update");
       if (!sessao || sessao.status !== "aberto" || sessao.operadorId !== params.usuario.id) {
         return { ok: false as const, erro: "A sessão de caixa foi encerrada simultaneamente. Abra o caixa antes de finalizar a venda." };
+      }
+    }
+    const estoques = baixaEstoque ? await tx.select({ id: produtos.id, nome: produtos.nome, ativo: produtos.ativo, estoque: produtos.estoque,
+      estoqueMin: produtos.estoqueMin, unidade: produtos.unidade, custo: produtos.custo }).from(produtos)
+      .where(and(eq(produtos.empresaId, params.empresaId), inArray(produtos.id, [...quantidades.keys()])))
+      .orderBy(asc(produtos.id)).for("update") : [];
+    if (baixaEstoque) {
+      if (estoques.length !== quantidades.size) return { ok: false as const, erro: "Um produto da venda não está mais disponível." };
+      for (const p of estoques) {
+        if (!p.ativo) return { ok: false as const, erro: `Produto inativo: ${p.nome}.` };
+        const erro = erroEstoquePdv(p, quantidades.get(p.id)!, permiteSemEstoque);
+        if (erro) return { ok: false as const, erro };
       }
     }
     if (params.davOrigemId) {
@@ -325,23 +341,17 @@ export async function gravarOperacaoPdv(params: {
         };
       }),
     );
-    return { ok: true as const, venda };
-  });
-  if (!gravacao.ok) return gravacao;
-  const venda = gravacao.venda;
-
-  let aviso: string | undefined;
-  if (baixaEstoque) {
-    for (const i of itens) {
-      const p = porId.get(i.produtoId)!;
-      const saldo = round2(Number(p.estoque) - i.qtd);
-      await db.update(produtos).set({ estoque: saldo, atualizadoEm: new Date() }).where(eq(produtos.id, p.id));
-      await db.insert(movimentos).values({
+    let aviso: string | undefined;
+    for (const p of estoques) {
+      const qtd = quantidades.get(p.id)!;
+      const saldo = qtdEstoquePdv(Number(p.estoque) - qtd);
+      await tx.update(produtos).set({ estoque: saldo, atualizadoEm: new Date() }).where(and(eq(produtos.id, p.id), eq(produtos.empresaId, params.empresaId)));
+      await tx.insert(movimentos).values({
         empresaId: params.empresaId,
         produtoId: p.id,
         produtoNome: p.nome,
         tipo: "venda",
-        qtd: -i.qtd,
+        qtd: -qtd,
         saldoApos: saldo,
         custoUnit: Number(p.custo),
         custoMedioApos: Number(p.custo),
@@ -353,9 +363,14 @@ export async function gravarOperacaoPdv(params: {
         usuarioId: params.usuario.id,
         usuarioNome: params.usuario.nome,
       });
-      if (saldo <= Number(p.estoqueMin)) aviso = `${p.nome} ficou em nível crítico de estoque.`;
+      if (saldo < 0) aviso = `${p.nome} ficou com estoque negativo.`;
+      else if (!aviso && saldo <= Number(p.estoqueMin)) aviso = `${p.nome} ficou em nível crítico de estoque.`;
     }
-  }
+    return { ok: true as const, venda, aviso };
+  });
+  if (!gravacao.ok) return gravacao;
+  const venda = gravacao.venda;
+  let aviso = gravacao.aviso;
 
   if (aPrazo > 0) {
     const [cli] = params.clienteId

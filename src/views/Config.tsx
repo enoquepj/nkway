@@ -292,6 +292,10 @@ export function ConfigView({
               <Campo rotulo="Pix estático da empresa (copia e cola)" dica="Código gerado no app do banco. Aparece na tela Cobrar → Pix do app.">
                 <textarea rows={3} value={p.pixEstatico} onChange={(ev) => setP({ ...p, pixEstatico: ev.target.value.slice(0, 1024) })} placeholder="00020126580014BR.GOV.BCB.PIX..." className="w-full rounded-lg border border-ink-200 bg-white px-2.5 py-2 font-mono text-[11.5px] leading-snug" />
               </Campo>
+              <label className="flex items-start gap-2 rounded-lg bg-ink-50 px-3 py-2 text-[12.5px]">
+                <input type="checkbox" checked={p.permitirVendaSemEstoque} disabled={!podeConfig} onChange={(ev) => setP({ ...p, permitirVendaSemEstoque: ev.target.checked })} className="mt-0.5 size-4 shrink-0 accent-way-600" />
+                <span><strong>Permitir venda com estoque zerado ou insuficiente</strong><br /><span className="text-[11.5px] text-ink-500">Aplica-se ao ERP e ao app. Quando marcado, o saldo pode ficar negativo.</span></span>
+              </label>
               <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11.5px] text-ink-500">Vazio = o app não mostra código de Pix. O código é conferido ao salvar: precisa ser o Pix copia e cola inteiro, com a conferência do banco no fim.</p>
               <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11.5px] text-ink-500">A impressão automática respeita a confirmação: com “Confirmar” ligado, o PDV pergunta antes mesmo no automático.</p>
             </div>
@@ -305,6 +309,7 @@ export function ConfigView({
               <li>• Itens: {p.imprimirUmaLinha ? "uma linha" : "detalhado"}{p.imprimirDescontoAcrescimoItens ? " + desconto/acréscimo" : ""}{p.imprimirItensCancelados ? " + cancelados" : ""}</li>
               <li>• {p.confissaoDivida ? "Confissão no prazo/boleto" : "Sem confissão"} · {p.exibirTributos ? "com tributos" : "sem tributos"}</li>
               <li>• Pix estático: {p.pixEstatico ? "configurado" : "não configurado"}</li>
+              <li>• Venda sem estoque: {p.permitirVendaSemEstoque ? "permitida" : "bloqueada"}</li>
             </ul>
             <div className="mt-3 flex justify-end">
               <Button

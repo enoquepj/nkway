@@ -69,6 +69,7 @@ const pagMod = carregarModuloTs("src/lib/pagamentoPdv.ts");
 const balcaoMod = carregarModuloTs("src/lib/balcaoPdv.ts");
 const atalhosMod = carregarModuloTs("src/lib/atalhosPdv.ts");
 const multMod = carregarModuloTs("src/lib/multiplicadorPdv.ts");
+const estoqueMod = carregarModuloTs("src/lib/estoquePdv.ts");
 
 let passou = 0;
 function testar(id, descricao, fn) {
@@ -81,6 +82,26 @@ function testar(id, descricao, fn) {
 }
 
 console.log("→ Complemento PDV 2/3 — Testes unitários, regras de caixa e balcão");
+
+await testar("E01", "Produto zerado é identificado e só entra com configuração ligada", () => {
+  const p = { id: "prod-zero", nome: "Pão", estoque: 0, unidade: "UN", preco: 5, pesavel: false };
+  const bloqueado = multMod.aplicarAdicaoItemPdv([], p, 1);
+  assert.equal(bloqueado.ok, false);
+  assert.match(bloqueado.erro, /estoque zerado/i);
+  assert.equal(multMod.aplicarAdicaoItemPdv([], p, 1, true).qtdAplicada, 1);
+  assert.match(estoqueMod.erroEstoquePdv(p, 0.001, false), /Estoque zerado/);
+  assert.equal(estoqueMod.erroEstoquePdv(p, 1, true), null);
+});
+
+await testar("E02", "Saldo é conferido com a soma das linhas e precisão de milésimos", () => {
+  const p = { nome: "Porção", estoque: 2.001, unidade: "KG" };
+  const totais = estoqueMod.totalizarQuantidadesPdv([{ produtoId: "x", qtd: 1.001 }, { produtoId: "x", qtd: 1.001 }, { produtoId: "y", qtd: 1 }]);
+  assert.equal(totais.get("x"), 2.002);
+  assert.equal(totais.get("y"), 1);
+  assert.match(estoqueMod.erroEstoquePdv(p, totais.get("x"), false), /Estoque insuficiente/);
+  assert.equal(estoqueMod.erroEstoquePdv(p, 2.001, false), null);
+  assert.equal(estoqueMod.rotuloEstoquePdv(-1, "UN"), "Estoque negativo (-1 UN)");
+});
 
 await testar("T01", "Pagamento dividido soma parcelas, consolida mesma forma e quita saldo exato", () => {
   const r1 = pagMod.registrarParcelaPagamentoPdv({

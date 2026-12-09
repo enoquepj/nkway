@@ -29,6 +29,7 @@ import {
 } from "@/lib/abrirPdv";
 import { ATALHOS_PDV, FORMAS_ATALHO_ALT } from "@/lib/atalhosPdv";
 import type { Emitente } from "@/lib/danfe";
+import { erroEstoquePdv, rotuloEstoquePdv } from "@/lib/estoquePdv";
 import {
   PDV_IMPRESSAO_PADRAO,
   deveImprimirConfissao,
@@ -637,7 +638,7 @@ export function PdvView({
    */
   const adicionar = useCallback(
     (p: ProdutoDto, qtd?: number): boolean => {
-      const res = aplicarAdicaoItemPdv(linhasRef.current, p, qtd);
+      const res = aplicarAdicaoItemPdv(linhasRef.current, p, qtd, pdvConfig.permitirVendaSemEstoque);
       if (!res.ok) {
         toast(res.erro, "erro");
         return false;
@@ -653,7 +654,7 @@ export function PdvView({
       }
       return true;
     },
-    [atualizarLinhas, toast],
+    [atualizarLinhas, pdvConfig.permitirVendaSemEstoque, toast],
   );
 
   /**
@@ -668,7 +669,7 @@ export function PdvView({
 
       if (!ok) {
         if (multAtual.status === "armado") {
-          const r = aplicarAdicaoItemPdv(linhasRef.current, p, qtdArmada);
+          const r = aplicarAdicaoItemPdv(linhasRef.current, p, qtdArmada, pdvConfig.permitirVendaSemEstoque);
           if (!r.ok) {
             atualizarMultiplicador(
               transicionarMultiplicadorPdv(multAtual, {
@@ -692,7 +693,7 @@ export function PdvView({
       }
       return true;
     },
-    [adicionar, atualizarMultiplicador],
+    [adicionar, atualizarMultiplicador, pdvConfig.permitirVendaSemEstoque],
   );
 
   /**
@@ -2443,7 +2444,7 @@ export function PdvView({
                               : "bg-ink-50 text-ink-500",
                         )}
                       >
-                        {p.estoque} {p.unidade}
+                        {rotuloEstoquePdv(p.estoque, p.unidade)}
                       </span>
                       <span className="tabular w-20 shrink-0 text-right text-[13.5px] font-bold text-ink-900">
                         {moeda(p.preco)}
@@ -2530,7 +2531,7 @@ export function PdvView({
                             0,
                             l.pesavel ? normalizarQtdPdv(bruto) : Math.floor(normalizarQtdPdv(bruto)),
                           );
-                          const limitada = l.estoque > 0 ? Math.min(l.estoque, normalizada) : 0;
+                          const limitada = pdvConfig.permitirVendaSemEstoque ? normalizada : Math.min(Math.max(0, l.estoque), normalizada);
                           atualizarLinhas((atual) =>
                             atual.map((x) => (x.produtoId === l.produtoId ? { ...x, qtd: limitada } : x)),
                           );
@@ -2574,11 +2575,9 @@ export function PdvView({
                           type="button"
                           onClick={() => {
                             const nova = normalizarQtdPdv(l.qtd + 1);
-                            if (nova > l.estoque) {
-                              toast(
-                                `Estoque insuficiente de "${l.nome}": disponível ${formatarQtdPdv(l.estoque)} ${l.unidade}.`,
-                                "erro",
-                              );
+                            const erro = erroEstoquePdv(l, nova, pdvConfig.permitirVendaSemEstoque);
+                            if (erro) {
+                              toast(erro, "erro");
                               return;
                             }
                             atualizarLinhas((atual) =>
@@ -4279,7 +4278,7 @@ export function PdvView({
                             : "ok"
                       }
                     >
-                      Saldo: {formatarQtdPdv(produtoDestaquePreco.estoque)} {produtoDestaquePreco.unidade}
+                      {rotuloEstoquePdv(produtoDestaquePreco.estoque, produtoDestaquePreco.unidade)}
                     </Badge>
                     {produtoDestaquePreco.localizacao && (
                       <Badge tom="info">Loc. {produtoDestaquePreco.localizacao}</Badge>

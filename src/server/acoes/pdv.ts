@@ -294,7 +294,7 @@ export async function cancelarVenda(bruto: unknown): Promise<{ ok: true } | { ok
         const [p] = await db.select().from(produtos).where(eq(produtos.id, i.produtoId)).limit(1);
         if (!p) continue;
         const saldo = round2(Number(p.estoque) + Number(i.qtd));
-        await db.update(produtos).set({ estoque: saldo }).where(eq(produtos.id, p.id));
+        await db.update(produtos).set({ estoque: saldo, atualizadoEm: new Date() }).where(eq(produtos.id, p.id));
         await db.insert(movimentos).values({
           empresaId,
           produtoId: p.id,

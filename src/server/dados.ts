@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { listarPrecosAssinaturaVigentes, type PrecoCatalogoAssinatura } from "@/server/assinaturaPrecos";
 import {
@@ -18,6 +18,7 @@ import {
   mdfes,
   movimentos,
   pdvConfigs,
+  produtoApresentacoes,
   produtos,
   usuarios,
   vendaItens,
@@ -106,6 +107,8 @@ export type ProdutoDto = {
   estoqueMin: number;
   pesavel: boolean;
   ativo: boolean;
+  cardapio?: boolean;
+  imagemVersao?: string | null;
   ncm: string;
   cfop: string;
   csosn: string;
@@ -127,8 +130,9 @@ export type ProdutoDto = {
 
 export async function listarProdutos(empresaId: string, apenasAtivos = false) {
   const linhas = await db
-    .select()
+    .select({ ...getTableColumns(produtos), cardapio: produtoApresentacoes.cardapio, imagemVersao: produtoApresentacoes.imagemVersao })
     .from(produtos)
+    .leftJoin(produtoApresentacoes, eq(produtoApresentacoes.produtoId, produtos.id))
     .where(and(eq(produtos.empresaId, empresaId), apenasAtivos ? eq(produtos.ativo, true) : undefined))
     .orderBy(asc(produtos.nome));
   return linhas.map<ProdutoDto>((p) => {
@@ -148,6 +152,8 @@ export async function listarProdutos(empresaId: string, apenasAtivos = false) {
       estoqueMin: N(p.estoqueMin, 3),
       pesavel: p.pesavel,
       ativo: p.ativo,
+      cardapio: p.cardapio === true,
+      imagemVersao: p.imagemVersao,
       ncm: p.ncm,
       cfop: p.cfop,
       csosn: p.csosn,
