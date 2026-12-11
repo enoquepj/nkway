@@ -27,6 +27,7 @@ import { trocarSenha } from "@/server/acoes/auth";
 import type { AssinaturaPainelDto } from "@/server/dados";
 import { PainelAssinatura } from "@/views/Assinatura";
 import { PainelDiagnostico } from "@/views/Diagnostico";
+import { SlidesPdvConfig } from "@/components/SlidesPdvConfig";
 
 type EmpresaCfg = {
   nome: string;
@@ -63,6 +64,7 @@ export function ConfigView({
   fiscal,
   pdv = PDV_IMPRESSAO_PADRAO,
   equipe,
+  produtosSlides = [],
   usuarioAtual,
   usuarioPapel = "administrador",
   assinatura,
@@ -71,6 +73,7 @@ export function ConfigView({
 }: {
   /** `?aba=` da URL (ex.: `plano`); valor inválido é ignorado */
   abaInicial?: string;
+  produtosSlides?: import("@/components/PromocoesSlide").ProdutoSlidePdv[];
   empresa: EmpresaCfg;
   fiscal: FiscalCfg;
   pdv?: PdvImpressaoConfig;
@@ -349,8 +352,9 @@ export function ConfigView({
             </div>
             <label className="mt-3 flex items-start gap-2 rounded-lg bg-ink-50 px-3 py-2 text-[12.5px]">
               <input type="checkbox" checked={p.slidePromocoes} onChange={(ev) => setP({ ...p, slidePromocoes: ev.target.checked })} className="mt-0.5 size-4 shrink-0 accent-way-600" disabled={!podeConfig} />
-              <span><strong>Slide de ofertas na tela inicial do PDV e na consulta de preço</strong><br /><span className="text-[11.5px] text-ink-500">Mostra produtos com “Destacar no PDV” na aba Venda e Preços e promoção vigente (até 6 ofertas, rotação a cada 5 s).</span></span>
+              <span><strong>Slide de ofertas na tela inicial do PDV e na consulta de preço</strong><br /><span className="text-[11.5px] text-ink-500">Produtos com promoção vigente; os destaques aparecem primeiro. Organize a sequência e a duração abaixo (até 6 ofertas).</span></span>
             </label>
+            <SlidesPdvConfig produtos={produtosSlides} valor={p.slidesPdv} aoMudar={(slidesPdv) => setP({ ...p, slidesPdv })} podeEditar={podeConfig} />
             <label className="mt-2 flex items-start gap-2 rounded-lg bg-ink-50 px-3 py-2 text-[12.5px]">
               <input type="checkbox" checked={p.usarPrecoPromocional} onChange={(ev) => setP({ ...p, usarPrecoPromocional: ev.target.checked })} className="mt-0.5 size-4 shrink-0 accent-way-600" disabled={!podeConfig} />
               <span><strong>Usar o preço promocional automaticamente na venda</strong><br /><span className="text-[11.5px] text-ink-500">Quando ligado e a promoção está vigente, o item entra no carrinho com o preço de oferta (sem alterar o cadastro).</span></span>

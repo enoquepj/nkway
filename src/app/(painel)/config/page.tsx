@@ -60,6 +60,7 @@ export default async function ConfigPage({ searchParams }: { searchParams: Promi
         certificadoSerial: String(fiscal.certificadoSerial ?? ""),
       }}
       pdv={pdv}
+      produtosSlides={produtos.filter((produto) => produto.ativo).map((produto) => ({ id: produto.id, nome: produto.nome, preco: produto.preco, precoPromo: produto.precoPromo, promocaoInicio: produto.promocaoInicio, promocaoFim: produto.promocaoFim, destacarPromo: produto.destacarPromo, imagemVersao: produto.imagemVersao }))}
       plano={{ id: c.empresa.plano, nome: planoById(c.empresa.plano).nome, preco: planoById(c.empresa.plano).preco, limiteProdutos: planoById(c.empresa.plano).limiteProdutos, limiteUsuarios: planoById(c.empresa.plano).limiteUsuarios }}
       equipe={equipe.map((u) => ({ ...u, papel: normalizarPerfil(u.papel), ativo: u.ativo !== false }))}
       usuarioAtual={c.usuario.id}

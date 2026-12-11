@@ -8,6 +8,7 @@
 
 import { validarPayloadPixEmv } from "@/lib/assinatura";
 import { lerRegrasDescontoPdv, serializarRegrasDescontoPdv } from "./descontosPdv";
+import { normalizarSlidesPdv, SLIDES_PDV_PADRAO, type SlidesPdvConfig } from "./slidesPdvConfig";
 
 /** #RRGGBB válido (aceita maiúsculas/minúsculas); qualquer outra coisa = padrão. */
 function corHex(v: unknown, padrao: string): string {
@@ -83,6 +84,7 @@ export type PdvImpressaoConfig = {
   logomarcaNome: string;
   /** 13 — Slide rotativo de promoções na tela inicial do PDV e na consulta de preço. */
   slidePromocoes: boolean;
+  slidesPdv: SlidesPdvConfig;
   /** 13b — Usar o preço promocional do produto na venda quando a promoção estiver vigente. */
   usarPrecoPromocional: boolean;
   /** 14 — Regras de desconto (§ Config → PDV e impressão → Descontos). */
@@ -140,6 +142,7 @@ export const PDV_IMPRESSAO_PADRAO: PdvImpressaoConfig = {
   logomarcaUrl: "",
   logomarcaNome: "",
   slidePromocoes: true,
+  slidesPdv: { ...SLIDES_PDV_PADRAO, ordem: [], ocultos: [] },
   usarPrecoPromocional: false,
   descontos: {
     habilitarDesconto: true,
@@ -230,6 +233,7 @@ export function sanitizarConfigPdvImpressao(bruto: unknown): PdvImpressaoConfig 
     logomarcaUrl: logomarca(f.logomarcaUrl),
     logomarcaNome: texto(f.logomarcaNome, 80),
     slidePromocoes: bool(f.slidePromocoes, PDV_IMPRESSAO_PADRAO.slidePromocoes),
+    slidesPdv: normalizarSlidesPdv(f.slidesPdv),
     usarPrecoPromocional: bool(f.usarPrecoPromocional, false),
     descontos: serializarRegrasDescontoPdv(lerRegrasDescontoPdv(f)),
     balanca: (() => {

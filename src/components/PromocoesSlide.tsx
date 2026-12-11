@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { moeda } from "@/lib/dominio";
 import { promocoesAtivas, type ProdutoPromoPdv } from "@/lib/promocoesPdv";
+import { ordenarSlidesPdv, slidesVisiveisPdv, SLIDES_PDV_PADRAO, type SlidesPdvConfig } from "@/lib/slidesPdvConfig";
 
 export type ProdutoSlidePdv = ProdutoPromoPdv & {
   id: string;
@@ -20,22 +21,24 @@ export function PromocoesSlide({
   aoSelecionar,
   rodape = "Toque em uma oferta para iniciar a venda",
   fullscreen = false,
+  config = SLIDES_PDV_PADRAO,
 }: {
   produtos: readonly ProdutoSlidePdv[];
   aoSelecionar?: (p: ProdutoSlidePdv) => void;
   rodape?: string;
   /** Modo janela inteira: usado na tela protegida/slide de espera, mas não na fila de compra. */
   fullscreen?: boolean;
+  config?: SlidesPdvConfig;
 }) {
-  const itens = useMemo(() => promocoesAtivas(produtos, 6), [produtos]);
+  const itens = useMemo(() => slidesVisiveisPdv(ordenarSlidesPdv(promocoesAtivas(produtos, produtos.length), config), config).slice(0, 6), [produtos, config]);
   const [indice, setIndice] = useState(0);
   const [pausado, setPausado] = useState(false);
 
   useEffect(() => {
     if (itens.length <= 1 || pausado) return;
-    const t = window.setInterval(() => setIndice((i) => (i + 1) % itens.length), 5000);
+    const t = window.setInterval(() => setIndice((i) => (i + 1) % itens.length), config.intervaloSegundos * 1000);
     return () => window.clearInterval(t);
-  }, [itens.length, pausado]);
+  }, [itens.length, pausado, config.intervaloSegundos]);
 
   useEffect(() => {
     setIndice((i) => Math.min(i, Math.max(0, itens.length - 1)));

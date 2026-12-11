@@ -2297,6 +2297,7 @@ export function PdvView({
           {pdvConfig.slidePromocoes && linhas.length === 0 && !termo.trim() && (
             <PromocoesSlide
               produtos={produtos}
+              config={pdvConfig.slidesPdv}
               aoSelecionar={(oferta) => adicionar(oferta as unknown as ProdutoDto)}
               rodape="Toque para incluir na venda"
             />
@@ -2850,6 +2851,7 @@ export function PdvView({
           </div>
           <PromocoesSlide
             produtos={produtos}
+            config={pdvConfig.slidesPdv}
             fullscreen
             rodape="Falando de ofertas"
           />
